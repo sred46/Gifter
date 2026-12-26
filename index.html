@@ -677,36 +677,34 @@
                     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-3">
                       <Avatar person={person} size="lg" />
                       <div>
-                        <h2 className="text-lg font-extrabold text-slate-900 dark:text-slate-100">{person.name}</h2>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{pItems.length} item{pItems.length === 1 ? '' : 's'}</p>
+                        <h2 className="text-lg font-extrabold">{person.name}</h2>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">{pItems.length} items</p>
                       </div>
                     </div>
                     {pItems.length === 0 ? (
                       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                        No items on {person.name}'s list yet.
+                        No items yet.
                       </div>
-                    ) : pItems.map((item) => {
-                      const st = STATUS_STYLES[item.status] || STATUS_STYLES.Available;
+                    ) : pItems.map((it) => {
+                      const st = STATUS_STYLES[it.status] || STATUS_STYLES.Available;
                       return (
-                        <div key={item.id} className={`bg-white dark:bg-slate-900 rounded-2xl border ${st.border} dark:border-slate-800 p-4 shadow-sm space-y-2`}>
+                        <div key={it.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
                           <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-bold text-slate-900 dark:text-slate-100">{item.name}</h3>
-                            <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${st.badge}`}>{item.status}</span>
+                            <h3 className="font-bold">{it.name}</h3>
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${st.badge}`}>{it.status}</span>
                           </div>
-                          <div className="flex flex-wrap gap-3 text-xs text-slate-600 dark:text-slate-400">
-                            {item.price && <span className="font-semibold text-emerald-700 dark:text-emerald-400">{item.price}</span>}
-                            {item.link && <a href={item.link} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-semibold underline">Link</a>}
-                          </div>
-                          {item.notes && <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 p-2 rounded-xl">{item.notes}</p>}
+                          {it.price && <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{it.price}</p>}
+                          {it.link && <a href={it.link} target="_blank" rel="noopener noreferrer" className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold underline">View Link</a>}
+                          {it.notes && <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 p-2 rounded-xl">{it.notes}</p>}
                           <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-                            <span className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                              {item.status === 'Available' ? 'Unclaimed' : `By ${item.claimedByPersonId === activeUserId ? 'You' : (item.claimedBy || 'Someone')}`}
+                            <span className="text-xs text-slate-500 dark:text-slate-400">
+                              {it.status === 'Available' ? 'Not claimed yet' : `Claimed by ${it.claimedBy || 'Someone'}`}
                             </span>
                             <button
-                              onClick={() => setClaimModal(item)}
-                              className={`px-3 py-1.5 rounded-xl text-xs font-bold ${item.status === 'Available' ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}`}
+                              onClick={() => setClaimModal(it)}
+                              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold"
                             >
-                              {item.status === 'Available' ? 'Claim Gift' : 'Update'}
+                              {it.status === 'Available' ? 'Claim Gift' : 'Update'}
                             </button>
                           </div>
                         </div>
@@ -716,107 +714,76 @@
                 );
               })() : (
                 <div className="space-y-4">
-                  {/* Person Finder Search + Reliable Dropdown */}
+                  {/* Person Finder Search Dropdown */}
                   <div className="relative">
-                    <div className="flex items-center bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl px-3.5 py-2.5 focus-within:ring-2 focus-within:ring-indigo-500">
-                      <span className="mr-2 text-slate-400">🔍</span>
-                      <input
-                        type="text"
-                        placeholder="Find someone by name or email..."
-                        value={searchQuery}
-                        onFocus={() => {
-                          setSearchOpen(true);
-                          if (session?.user) fetchAllFromSupabase(session.user);
-                        }}
-                        onChange={(e) => {
-                          setSearchQuery(e.target.value);
-                          setSearchOpen(true);
-                        }}
-                        className="w-full text-sm bg-transparent text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none"
-                      />
-                      {searchOpen && (
-                        <button
-                          type="button"
-                          onClick={() => { setSearchOpen(false); setSearchQuery(''); }}
-                          className="ml-2 text-xs font-bold text-slate-400 px-2 py-1"
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
-
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onFocus={() => { setSearchOpen(true); fetchAllFromSupabase(session.user); }}
+                      onChange={(e) => { setSearchQuery(e.target.value); setSearchOpen(true); }}
+                      placeholder="Find someone by name or email..."
+                      className="w-full px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                    />
                     {searchOpen && (
-                      <div className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-40 max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      <div className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-40 max-h-64 overflow-y-auto">
+                        <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100 dark:border-slate-800">
+                          <span className="text-[11px] font-bold text-slate-400 uppercase">People</span>
+                          <button type="button" onClick={() => setSearchOpen(false)} className="text-xs font-bold text-slate-400">Close</button>
+                        </div>
                         {searchMatches.length === 0 ? (
-                          <div className="p-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                            No matching users found. ({people.length} synced profile{people.length === 1 ? '' : 's'})
-                          </div>
-                        ) : searchMatches.map((p) => {
-                          const alreadyConnected = (activeUser.connectedIds || []).includes(p.id) || (p.connectedIds || []).includes(activeUserId);
-                          return (
-                            <div key={p.id} className="p-3 flex items-center justify-between gap-2">
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <Avatar person={p} size="sm" />
-                                <div className="min-w-0">
-                                  <p className="text-sm font-bold text-slate-900 dark:text-slate-100 truncate">{p.name}</p>
-                                  {p.email && <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{p.email}</p>}
+                          <p className="p-4 text-xs text-slate-500 dark:text-slate-400 text-center">No matching people found.</p>
+                        ) : (
+                          searchMatches.map((p) => {
+                            const already = (activeUser.connectedIds || []).includes(p.id);
+                            return (
+                              <div key={p.id} className="flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800 last:border-b-0">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <Avatar person={p} size="sm" />
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-bold truncate">{p.name}</p>
+                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{p.email}</p>
+                                  </div>
                                 </div>
+                                {already ? (
+                                  <button onClick={() => { setSearchOpen(false); setSelectedPersonId(p.id); }} className="text-xs font-bold text-indigo-600 dark:text-indigo-400 shrink-0">View</button>
+                                ) : (
+                                  <button onClick={() => handleConnectPerson(p)} className="px-3 py-1 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0">Add</button>
+                                )}
                               </div>
-                              {alreadyConnected ? (
-                                <button
-                                  type="button"
-                                  onMouseDown={(e) => e.preventDefault()}
-                                  onClick={() => { setSelectedPersonId(p.id); setSearchOpen(false); }}
-                                  className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shrink-0"
-                                >
-                                  View
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onMouseDown={(e) => e.preventDefault()}
-                                  onClick={() => handleConnectPerson(p)}
-                                  className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0"
-                                >
-                                  + Add
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })}
+                            );
+                          })
+                        )}
                       </div>
                     )}
                   </div>
 
                   {/* Connected People */}
                   <div className="space-y-2">
-                    <h2 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                      My Circle ({connectedPeople.length})
-                    </h2>
+                    <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                      Connected ({connectedPeople.length})
+                    </h3>
                     {connectedPeople.length === 0 ? (
-                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
-                        <p className="text-sm font-bold text-slate-700 dark:text-slate-200">No one in your circle yet</p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Search above or share your invite link to connect!</p>
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                        Use the search bar above or share your Invite link to connect.
                       </div>
-                    ) : connectedPeople.map((p) => {
-                      const count = items.filter((it) => it.recipientIds.includes(p.id)).length;
-                      return (
+                    ) : (
+                      connectedPeople.map((p) => (
                         <button
                           key={p.id}
                           onClick={() => setSelectedPersonId(p.id)}
-                          className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between shadow-sm text-left"
+                          className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3 text-left shadow-sm"
                         >
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-3 min-w-0">
                             <Avatar person={p} />
-                            <div>
-                              <p className="font-bold text-slate-900 dark:text-slate-100">{p.name}</p>
-                              <p className="text-xs text-slate-500 dark:text-slate-400">{count} item{count === 1 ? '' : 's'}</p>
+                            <div className="min-w-0">
+                              <p className="font-bold truncate">{p.name}</p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400">{items.filter((it) => it.recipientIds.includes(p.id)).length} items</p>
                             </div>
                           </div>
-                          <span className="text-slate-400">›</span>
+                          <span className="text-slate-400 font-bold">›</span>
                         </button>
-                      );
-                    })}
+                      ))
+                    )}
                   </div>
                 </div>
               )
@@ -828,25 +795,20 @@
                 <h2 className="text-sm font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wide">My Buys ({myBuysItems.length})</h2>
                 {myBuysItems.length === 0 ? (
                   <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                    Nothing claimed yet. Browse People to claim a gift.
+                    Nothing claimed yet.
                   </div>
-                ) : myBuysItems.map((item) => {
-                  const st = STATUS_STYLES[item.status] || STATUS_STYLES.Claimed;
-                  return (
-                    <div key={item.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                          For: {item.recipientIds.map((rid) => getPerson(rid)?.name || 'Member').join(' & ')}
-                        </span>
-                        <span className={`px-2 py-0.5 rounded-full text-xs font-bold border ${st.badge}`}>{item.status}</span>
+                ) : (
+                  myBuysItems.map((it) => (
+                    <div key={it.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">For: {it.recipientIds.map((rid) => getPerson(rid)?.name || 'Member').join(' & ')}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${(STATUS_STYLES[it.status] || STATUS_STYLES.Claimed).badge}`}>{it.status}</span>
                       </div>
-                      <h3 className="font-bold text-slate-900 dark:text-slate-100">{item.name}</h3>
-                      <div className="flex justify-end">
-                        <button onClick={() => setClaimModal(item)} className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold">Edit / Release</button>
-                      </div>
+                      <h3 className="font-bold">{it.name}</h3>
+                      <button onClick={() => setClaimModal(it)} className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Update / Release</button>
                     </div>
-                  );
-                })}
+                  ))
+                )}
               </div>
             )}
 
@@ -857,59 +819,21 @@
           </main>
 
           {/* Bottom Nav */}
-          <nav className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800">
+          <nav className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800">
             <div className="max-w-lg mx-auto grid grid-cols-4 h-16">
               {[
-                {
-                  id: 'mylist',
-                  label: 'My List',
-                  svg: (
-                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                      <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-                    </svg>
-                  )
-                },
-                {
-                  id: 'family',
-                  label: 'Family',
-                  svg: (
-                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                      <circle cx="9" cy="7" r="4"></circle>
-                      <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                      <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                    </svg>
-                  )
-                },
-                {
-                  id: 'mybuys',
-                  label: 'My Buys',
-                  svg: (
-                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
-                      <line x1="3" y1="6" x2="21" y2="6"></line>
-                      <path d="M16 10a4 4 0 0 1-8 0"></path>
-                    </svg>
-                  )
-                },
-                {
-                  id: 'groups',
-                  label: 'Groups',
-                  svg: (
-                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
-                    </svg>
-                  )
-                }
+                { id: 'mylist', label: 'My List', icon: <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg> },
+                { id: 'family', label: 'Family', icon: <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg> },
+                { id: 'mybuys', label: 'My Buys', icon: <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path><line x1="3" y1="6" x2="21" y2="6"></line><path d="M16 10a4 4 0 0 1-8 0"></path></svg> },
+                { id: 'groups', label: 'Groups', icon: <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg> }
               ].map((t) => (
                 <button
                   key={t.id}
                   onClick={() => { setActiveTab(t.id); if (t.id !== 'family') setSelectedPersonId(null); }}
-                  className={`flex flex-col items-center justify-center gap-1 transition-colors ${activeTab === t.id ? 'text-indigo-600 dark:text-indigo-400 font-extrabold' : 'text-slate-400 dark:text-slate-500 font-semibold'}`}
+                  className={`flex flex-col items-center justify-center gap-1 ${activeTab === t.id ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'}`}
                 >
-                  {t.svg}
-                  <span className="text-[10px]">{t.label}</span>
+                  {t.icon}
+                  <span className="text-[10px] font-bold">{t.label}</span>
                 </button>
               ))}
             </div>
@@ -917,24 +841,25 @@
 
           {/* Toast */}
           {toast && (
-            <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap">
+            <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap">
               {toast}
             </div>
           )}
 
-          {/* Invite Share-Back Prompt */}
+          {/* Invite Link Acceptance Prompt */}
           {invitePromptId && (
-            <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-              <div className="bg-white w-full max-w-sm rounded-3xl p-5 shadow-xl space-y-4 text-center">
-                <div className="text-3xl">🎉</div>
-                <h2 className="text-lg font-extrabold">Connect with {invitePerson?.name || 'your friend'}?</h2>
-                <p className="text-xs text-slate-500">Tap below to automatically share lists with each other.</p>
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+              <div className="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-5 shadow-xl space-y-4 text-center">
+                <h2 className="text-lg font-extrabold">Connect with {invitePerson?.name || 'this friend'}?</h2>
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  Accepting shares your wish lists with each other automatically.
+                </p>
                 <div className="flex gap-2">
                   <button
                     onClick={() => { clearInviteParam(); setInvitePromptId(null); }}
-                    className="flex-1 py-2.5 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold"
+                    className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold"
                   >
-                    Not Now
+                    Not now
                   </button>
                   <button
                     onClick={handleShareBackAccept}
@@ -947,26 +872,26 @@
             </div>
           )}
 
-          {/* Invite Link Modal */}
+          {/* Share My Invite Link Modal */}
           {showInviteModal && (
             <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-              <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4">
+              <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4">
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-extrabold">Share My Invite Link</h2>
-                  <button onClick={() => setShowInviteModal(false)} className="p-2 rounded-full bg-slate-100 text-xs font-bold">✕</button>
+                  <button onClick={() => setShowInviteModal(false)} className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold">✕</button>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex items-center gap-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl p-3">
                   <input
                     readOnly
                     value={`${window.location.origin}${window.location.pathname}?invite=${activeUser.id}`}
-                    className="flex-1 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs"
+                    className="bg-transparent text-xs flex-1 min-w-0 focus:outline-none"
                   />
                   <button
                     onClick={() => {
                       copyToClipboard(`${window.location.origin}${window.location.pathname}?invite=${activeUser.id}`);
                       showToast('Invite link copied!');
                     }}
-                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold"
+                    className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0"
                   >
                     Copy
                   </button>
@@ -978,18 +903,20 @@
           {/* Notifications Modal */}
           {showNotifModal && (
             <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-              <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-3 max-h-[80vh] overflow-y-auto">
+              <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-3 max-h-[75vh] overflow-y-auto">
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-extrabold">Notifications</h2>
-                  <button onClick={() => setShowNotifModal(false)} className="p-2 rounded-full bg-slate-100 text-xs font-bold">✕</button>
+                  <button onClick={() => setShowNotifModal(false)} className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold">✕</button>
                 </div>
                 {myNotifications.length === 0 ? (
-                  <p className="text-xs text-slate-500 text-center py-6">No notifications yet.</p>
-                ) : myNotifications.map((n) => (
-                  <div key={n.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 text-xs">
-                    <strong>{getPerson(n.from_id)?.name || 'Someone'}</strong> connected with you!
-                  </div>
-                ))}
+                  <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-6">No notifications yet.</p>
+                ) : (
+                  myNotifications.map((n) => (
+                    <div key={n.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs">
+                      <strong>{getPerson(n.from_id)?.name || 'Someone'}</strong> connected with you!
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
@@ -998,13 +925,12 @@
           {showProfileModal && (
             <ProfileModal
               activeUser={activeUser}
-              email={session.user.email}
+              email={session?.user?.email}
               darkMode={darkMode}
               onToggleDarkMode={() => setDarkMode((d) => !d)}
               onClose={() => setShowProfileModal(false)}
               onSave={handleSaveProfile}
               onSignOut={handleSignOut}
-              showToast={showToast}
             />
           )}
 
@@ -1032,53 +958,65 @@
       );
     }
 
-    function ProfileModal({ activeUser, email, darkMode, onToggleDarkMode, onClose, onSave, onSignOut, showToast }) {
+    function ProfileModal({ activeUser, email, darkMode, onToggleDarkMode, onClose, onSave, onSignOut }) {
       const [name, setName] = useState(activeUser?.name || '');
       const [colorIdx, setColorIdx] = useState(activeUser?.colorIdx ?? 4);
       const [avatarUrl, setAvatarUrl] = useState(activeUser?.avatarUrl || '');
       const [privacyMode, setPrivacyMode] = useState(activeUser?.privacyMode || 'open');
       const [saving, setSaving] = useState(false);
       const [saveError, setSaveError] = useState('');
-      const [newSuggestion, setNewSuggestion] = useState('');
+      const fileInputRef = useRef(null);
+
+      // Suggestion Box state (no fake people)
       const [suggestions, setSuggestions] = useState(() => {
         try {
           const saved = localStorage.getItem(SUGGESTIONS_KEY);
-          return saved ? JSON.parse(saved) : [];
-        } catch {
-          return [];
-        }
+          if (saved) return JSON.parse(saved);
+        } catch {}
+        return [];
       });
+      const [newSuggestion, setNewSuggestion] = useState('');
 
-      const handlePhotoChange = (e) => {
+      useEffect(() => {
+        try { localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(suggestions)); } catch {}
+      }, [suggestions]);
+
+      const handlePhotoPick = (e) => {
         const file = e.target.files?.[0];
         if (!file) return;
         const reader = new FileReader();
         reader.onload = () => {
-          if (typeof reader.result === 'string') setAvatarUrl(reader.result);
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const max = 200;
+            const scale = Math.min(max / img.width, max / img.height, 1);
+            canvas.width = img.width * scale;
+            canvas.height = img.height * scale;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            setAvatarUrl(canvas.toDataURL('image/jpeg', 0.8));
+          };
+          img.src = reader.result;
         };
         reader.readAsDataURL(file);
       };
 
       const handleAddSuggestion = () => {
         if (!newSuggestion.trim()) return;
-        const next = [
-          { id: 'sg_' + Date.now(), text: newSuggestion.trim(), author: name.trim() || 'Me', votes: 1, votedByMe: true },
-          ...suggestions
-        ];
-        setSuggestions(next);
-        try { localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(next)); } catch {}
+        setSuggestions((prev) => [
+          { id: 's_' + Date.now(), text: newSuggestion.trim(), author: name || activeUser?.name || 'Me', votes: 1, votedByMe: true },
+          ...prev
+        ]);
         setNewSuggestion('');
-        if (showToast) showToast('Suggestion added!');
       };
 
       const handleToggleVote = (id) => {
-        const next = suggestions.map((s) =>
-          s.id === id
-            ? { ...s, votedByMe: !s.votedByMe, votes: s.votedByMe ? Math.max(0, s.votes - 1) : s.votes + 1 }
-            : s
+        setSuggestions((prev) =>
+          prev.map((s) =>
+            s.id === id ? { ...s, votedByMe: !s.votedByMe, votes: s.votedByMe ? Math.max(0, s.votes - 1) : s.votes + 1 } : s
+          )
         );
-        setSuggestions(next);
-        try { localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(next)); } catch {}
       };
 
       const handleSubmit = async (e) => {
@@ -1092,7 +1030,7 @@
         try {
           await onSave({ name: name.trim(), colorIdx, avatarUrl, privacyMode });
         } catch (err) {
-          setSaveError(err?.message || 'Could not save profile.');
+          setSaveError(err?.message || 'Could not save profile. Please try again.');
         } finally {
           setSaving(false);
         }
@@ -1100,20 +1038,30 @@
 
       return (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-slate-100">
+          <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-extrabold">Your Profile</h2>
+              <h2 className="text-lg font-extrabold">My Profile</h2>
               <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold">✕</button>
             </div>
 
-            {/* Avatar + Photo Upload */}
+            {/* Avatar Preview + Upload Photo */}
             <div className="flex flex-col items-center gap-2">
-              <Avatar person={{ name: name || '?', colorIdx, avatarUrl }} size="lg" />
+              {avatarUrl ? (
+                <img src={avatarUrl} alt="Avatar" className="w-16 h-16 rounded-full object-cover border-2 border-slate-200 dark:border-slate-700" />
+              ) : (
+                <div className={`w-16 h-16 rounded-full ${AVATAR_COLORS[colorIdx % AVATAR_COLORS.length]} flex items-center justify-center text-white text-2xl font-extrabold shadow-sm`}>
+                  {(name || '?').charAt(0).toUpperCase()}
+                </div>
+              )}
+              <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePhotoPick} className="hidden" />
               <div className="flex items-center gap-2">
-                <label className="cursor-pointer px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold"
+                >
                   Upload Photo
-                  <input type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
-                </label>
+                </button>
                 {avatarUrl && (
                   <button
                     type="button"
@@ -1127,35 +1075,14 @@
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Privacy</label>
-              <div className="relative grid grid-cols-3 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
-                {[
-                  { id: 'open', label: 'Open' },
-                  { id: 'approval', label: 'Approval' },
-                  { id: 'hidden', label: 'Hidden' }
-                ].map((opt) => {
-                  const active = privacyMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setPrivacyMode(opt.id)}
-                      className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                        active
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 text-center">
-                {privacyMode === 'open' && 'Anyone can find & add you.'}
-                {privacyMode === 'approval' && 'People must ask before seeing your list.'}
-                {privacyMode === 'hidden' && 'Hidden from search — invite link only.'}
-              </p>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Display Name</label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
             </div>
 
             <div>
@@ -1188,16 +1115,35 @@
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Privacy</label>
-              <select
-                value={privacyMode}
-                onChange={(e) => setPrivacyMode(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-800"
-              >
-                <option value="open">Open — anyone can find & add me</option>
-                <option value="approval">Approval Required — I approve requests</option>
-                <option value="hidden">Hidden — invite link only</option>
-              </select>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Privacy</label>
+              <div className="relative grid grid-cols-3 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
+                {[
+                  { id: 'open', label: 'Open' },
+                  { id: 'approval', label: 'Approval' },
+                  { id: 'hidden', label: 'Hidden' }
+                ].map((opt) => {
+                  const active = privacyMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPrivacyMode(opt.id)}
+                      className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                        active
+                          ? 'bg-indigo-600 text-white shadow-sm'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 text-center">
+                {privacyMode === 'open' && 'Anyone can find & add you.'}
+                {privacyMode === 'approval' && 'People must ask before seeing your list.'}
+                {privacyMode === 'hidden' && 'Hidden from search — invite link only.'}
+              </p>
             </div>
 
             {email && <p className="text-xs text-slate-500 dark:text-slate-400 text-center">Signed in as <strong>{email}</strong></p>}
