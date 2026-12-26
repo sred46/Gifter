@@ -526,13 +526,13 @@
         if (!addBackPrompt) return;
         const targetId = addBackPrompt.personId;
         const targetName = addBackPrompt.personName;
+        const targetProf = people.find((p) => p.id === targetId);
+        const current = Array.isArray(targetProf?.connectedIds) ? targetProf.connectedIds : [];
+        const updated = current.includes(activeUser.id) ? current : [...current, activeUser.id];
+        supabaseClient.from('profiles').update({ connected_ids: updated }).eq('id', targetId);
         setData((prev) => ({
           ...prev,
-          people: prev.people.map((p) => {
-            if (p.id !== targetId) return p;
-            const current = Array.isArray(p.connectedIds) ? p.connectedIds : [];
-            return current.includes(activeUser.id) ? p : { ...p, connectedIds: [...current, activeUser.id] };
-          })
+          people: prev.people.map((p) => (p.id === targetId ? { ...p, connectedIds: updated } : p))
         }));
         setAddBackPrompt(null);
         showToast(`Added ${targetName} back!`);
@@ -890,32 +890,63 @@
           } else {
             const ta = document.createElement('textarea');
             ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.left = '-9999px';
             document.body.appendChild(ta);
             ta.select();
             document.execCommand('copy');
             document.body.removeChild(ta);
           }
-          showToast('Invite link copied!');
-        } catch (e) {
-          showToast('Could not copy link');
-        }
+        } catch (e) {}
+        showToast('Invite link copied!');
       };
 
       const clearInviteParam = () => {
-        setPendingInviteId(null);
         try {
-          const url = new URL(window.location.href);
-          url.searchParams.delete('invite');
-          window.history.replaceState({}, '', url.toString());
+          window.history.replaceState({}, document.title, window.location.pathname);
         } catch (e) {}
+        setPendingInviteId(null);
       };
 
-      const handleShareBackAccept = () => {
-        const inviter = getPerson(pendingInviteId);
+      const handleShareBackAccept = async () => {
+        const inviterId = pendingInviteId;
+        const myId = activeUser.id;
+        if (!inviterId || !myId || inviterId === myId) {
+          clearInviteParam();
+          return;
+        }
+        const inviter = people.find((p) => p.id === inviterId);
+        const me = people.find((p) => p.id === myId);
         const inviterName = inviter ? inviter.name : 'them';
+
+        const myConns = Array.isArray(me?.connectedIds) ? me.connectedIds : [];
+        const updatedMyConns = myConns.includes(inviterId) ? myConns : [...myConns, inviterId];
+
+        const inviterConns = Array.isArray(inviter?.connectedIds) ? inviter.connectedIds : [];
+        const updatedInviterConns = inviterConns.includes(myId) ? inviterConns : [...inviterConns, myId];
+
+        const notifId = 'notif_' + Date.now();
+        await Promise.all([
+          supabaseClient.from('profiles').update({ connected_ids: updatedMyConns }).eq('id', myId),
+          supabaseClient.from('profiles').update({ connected_ids: updatedInviterConns }).eq('id', inviterId),
+          supabaseClient.from('notifications').insert({ id: notifId, type: 'added', from_id: myId, to_id: inviterId, read: false })
+        ]);
+
+        setData((prev) => ({
+          ...prev,
+          people: prev.people.map((p) => {
+            if (p.id === myId) return { ...p, connectedIds: updatedMyConns };
+            if (p.id === inviterId) return { ...p, connectedIds: updatedInviterConns };
+            return p;
+          }),
+          notifications: [
+            { id: notifId, type: 'added', fromId: myId, toId: inviterId, read: false, createdAt: Date.now() },
+            ...(prev.notifications || [])
+          ]
+        }));
+
         clearInviteParam();
-        setShowInviteModal(true);
-        showToast(`Ready to share your list back with ${inviterName}!`);
+        showToast(`Connected with ${inviterName}!`);
       };
 
       // --- Show Auth Screen if NOT signed in ---
