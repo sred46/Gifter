@@ -631,6 +631,116 @@
               onSave={handleSaveItem}
             />
           )}
+
+          {claimModal && (
+            <ClaimModal
+              item={claimModal}
+              activeUser={activeUser}
+              onClose={() => setClaimModal(null)}
+              onSave={handleSaveClaim}
+            />
+          )}
+        </div>
+      );
+    }
+
+    function AccountModal({ activeUser, email, onClose, onSave, onSignOut }) {
+      const [name, setName] = useState(activeUser?.name || '');
+      const [colorIdx, setColorIdx] = useState(activeUser?.colorIdx || 0);
+      const [avatarUrl, setAvatarUrl] = useState(activeUser?.avatarUrl || '');
+      const [uploading, setUploading] = useState(false);
+
+      const handlePhotoChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setUploading(true);
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const maxSize = 200;
+            let w = img.width;
+            let h = img.height;
+            if (w > h) {
+              if (w > maxSize) { h = Math.round((h * maxSize) / w); w = maxSize; }
+            } else {
+              if (h > maxSize) { w = Math.round((w * maxSize) / h); h = maxSize; }
+            }
+            canvas.width = w;
+            canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            setAvatarUrl(canvas.toDataURL('image/jpeg', 0.8));
+            setUploading(false);
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      };
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        onSave({ name: name.trim(), colorIdx, avatarUrl });
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <form onSubmit={handleSubmit} className="bg-white w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold text-slate-900">Edit Profile</h2>
+              <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 text-slate-600"><Icon name="X" className="w-4 h-4" /></button>
+            </div>
+
+            <div className="flex flex-col items-center gap-2">
+              <Avatar person={{ name: name || '?', colorIdx, avatarUrl }} size="lg" />
+              <div className="flex items-center gap-2">
+                <label className="cursor-pointer px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-200">
+                  {uploading ? 'Loading...' : avatarUrl ? 'Change Photo' : 'Upload Photo'}
+                  <input type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
+                </label>
+                {avatarUrl && (
+                  <button type="button" onClick={() => setAvatarUrl('')} className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Display Name</label>
+              <input type="text" required value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">Avatar Color</label>
+              <div className="flex flex-wrap gap-2">
+                {AVATAR_COLORS.map((c, idx) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setColorIdx(idx)}
+                    className={`w-7 h-7 rounded-full ${c} transition-transform ${colorIdx === idx ? 'ring-2 ring-offset-2 ring-slate-900 scale-110' : ''}`}
+                    aria-label={`Color ${idx + 1}`}
+                  />
+                ))}
+              </div>
+            </div>
+
+            {email && <p className="text-xs text-slate-500 text-center">Signed in as <strong>{email}</strong></p>}
+
+            <button type="submit" className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm">
+              Save Profile
+            </button>
+
+            <button type="button" onClick={onSignOut} className="w-full py-2.5 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold flex items-center justify-center gap-2">
+              <Icon name="LogOut" className="w-4 h-4" /> Sign Out
+            </button>
+          </form>
+        </div>
+      );
+    }
+
     function ItemModal({ modal, groups, items, activeUser, onClose, onSave }) {
       const existing = modal.item;
       const PRESET_OCCASIONS = ['Any', 'Christmas', 'Birthday'];
@@ -731,81 +841,6 @@
                 placeholder="e.g., Cast Iron Dutch Oven"
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Avatar Color</label>
-              <div className="flex flex-wrap gap-2">
-                {AVATAR_COLORS.map((c, idx) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setColorIdx(idx)}
-                    className={`w-7 h-7 rounded-full ${c} transition-transform ${colorIdx === idx ? 'ring-2 ring-offset-2 ring-slate-900 scale-110' : ''}`}
-                    aria-label={`Color ${idx + 1}`}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {email && <p className="text-xs text-slate-500 text-center">Signed in as <strong>{email}</strong></p>}
-
-            <button type="submit" className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm">
-              Save Profile
-            </button>
-
-            <button type="button" onClick={onSignOut} className="w-full py-2.5 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold flex items-center justify-center gap-2">
-              <Icon name="LogOut" className="w-4 h-4" /> Sign Out
-            </button>
-          </form>
-        </div>
-      );
-    }
-
-    function ItemModal({ modal, groups, activeUser, onClose, onSave }) {
-      const existing = modal.item;
-      const PRESET_OCCASIONS = ['Any', 'Christmas', 'Birthday'];
-      const initialOccasion = existing?.occasion || 'Any';
-      const isInitialCustom = !PRESET_OCCASIONS.includes(initialOccasion);
-      const [name, setName] = useState(existing?.name || '');
-      const [link, setLink] = useState(existing?.link || '');
-      const [quantity, setQuantity] = useState(existing?.quantity || 1);
-      const [price, setPrice] = useState(existing?.price || '');
-      const [priority, setPriority] = useState(existing?.priority || 'Medium');
-      const [occasion, setOccasion] = useState(isInitialCustom ? 'Other' : initialOccasion);
-      const [customOccasion, setCustomOccasion] = useState(isInitialCustom ? initialOccasion : '');
-      const [notes, setNotes] = useState(existing?.notes || '');
-      const recipientIds = existing?.recipientIds || modal.defaultRecipientIds || [activeUser.id];
-
-      const handleSubmit = (e) => {
-        e.preventDefault();
-        if (!name.trim()) return;
-        const finalOccasion = occasion === 'Other' ? (customOccasion.trim() || 'Any') : occasion;
-        onSave({
-          id: existing?.id,
-          name: name.trim(),
-          link: link.trim(),
-          quantity: Number(quantity) || 1,
-          price: price.trim(),
-          priority,
-          occasion: finalOccasion,
-          notes: notes.trim(),
-          recipientIds,
-          groupIds: existing?.groupIds || [groups[0]?.id].filter(Boolean),
-          isJoint: recipientIds.length >= 2
-        });
-      };
-
-      return (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <form onSubmit={handleSubmit} className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl max-h-[90vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-extrabold text-slate-900">{existing ? 'Edit Item' : 'Add Wish List Item'}</h2>
-              <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 text-slate-600"><Icon name="X" className="w-4 h-4" /></button>
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Item Name *</label>
-              <input type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., Cast Iron Dutch Oven" className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Link (optional)</label>
