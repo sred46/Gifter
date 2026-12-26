@@ -21,6 +21,30 @@
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+    /* Dark Mode Overrides */
+    .dark body { background-color: #0f172a; color: #f8fafc; }
+    .dark .bg-slate-50 { background-color: #0f172a !important; }
+    .dark .bg-white { background-color: #1e293b !important; }
+    .dark .bg-white\/95 { background-color: rgba(30, 41, 59, 0.95) !important; }
+    .dark .bg-slate-100 { background-color: #334155 !important; }
+    .dark .border-slate-200,
+    .dark .border-slate-200\/80,
+    .dark .border-slate-300,
+    .dark .border-slate-100 { border-color: #334155 !important; }
+    .dark .text-slate-900 { color: #f8fafc !important; }
+    .dark .text-slate-800 { color: #e2e8f0 !important; }
+    .dark .text-slate-700 { color: #cbd5e1 !important; }
+    .dark .text-slate-600 { color: #94a3b8 !important; }
+    .dark .text-slate-500 { color: #94a3b8 !important; }
+    .dark .text-slate-400 { color: #64748b !important; }
+    .dark input,
+    .dark select,
+    .dark textarea {
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+      border-color: #475569 !important;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900">
@@ -139,6 +163,14 @@
       const [itemModal, setItemModal] = useState(null);
       const [claimModal, setClaimModal] = useState(null);
       const [toast, setToast] = useState(null);
+      const [darkMode, setDarkMode] = useState(() => {
+        try { return localStorage.getItem('gifter_dark_mode') === 'true'; } catch (e) { return false; }
+      });
+
+      useEffect(() => {
+        document.documentElement.classList.toggle('dark', darkMode);
+        try { localStorage.setItem('gifter_dark_mode', String(darkMode)); } catch (e) {}
+      }, [darkMode]);
 
       const showToast = (msg) => {
         setToast(msg);
@@ -594,6 +626,8 @@
             <AccountModal
               activeUser={activeUser}
               email={session?.user?.email}
+              darkMode={darkMode}
+              onToggleDarkMode={() => setDarkMode((prev) => !prev)}
               onClose={() => setShowAccountModal(false)}
               onSave={handleSaveProfile}
               onSignOut={handleSignOut}
@@ -644,7 +678,7 @@
       );
     }
 
-    function AccountModal({ activeUser, email, onClose, onSave, onSignOut }) {
+    function AccountModal({ activeUser, email, darkMode, onToggleDarkMode, onClose, onSave, onSignOut }) {
       const [name, setName] = useState(activeUser?.name || '');
       const [colorIdx, setColorIdx] = useState(activeUser?.colorIdx || 0);
       const [avatarUrl, setAvatarUrl] = useState(activeUser?.avatarUrl || '');
@@ -727,16 +761,82 @@
               </div>
             </div>
 
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 border border-slate-200">
+              <div className="flex items-center gap-2">
+                <Icon name={darkMode ? 'Moon' : 'Sun'} className="w-4 h-4 text-indigo-600" />
+                <span className="text-xs font-bold text-slate-800">Dark Mode</span>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleDarkMode}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${darkMode ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'}`}
+              >
+                {darkMode ? 'On' : 'Off'}
+              </button>
+            </div>
+
             {email && <p className="text-xs text-slate-500 text-center">Signed in as <strong>{email}</strong></p>}
 
             <button type="submit" className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm">
               Save Profile
             </button>
 
+            <SuggestionBox activeUser={activeUser} email={email} />
+
             <button type="button" onClick={onSignOut} className="w-full py-2.5 rounded-2xl bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold flex items-center justify-center gap-2">
               <Icon name="LogOut" className="w-4 h-4" /> Sign Out
             </button>
           </form>
+        </div>
+      );
+    }
+
+    function SuggestionBox({ activeUser, email }) {
+      const [suggestion, setSuggestion] = useState('');
+      const [sent, setSent] = useState(false);
+
+      const handleSubmitSuggestion = () => {
+        const text = suggestion.trim();
+        if (!text) return;
+        try {
+          const existing = JSON.parse(localStorage.getItem('gifter_suggestions') || '[]');
+          existing.unshift({
+            id: 'sug_' + Date.now(),
+            text,
+            author: activeUser?.name || email || 'Anonymous',
+            createdAt: new Date().toISOString()
+          });
+          localStorage.setItem('gifter_suggestions', JSON.stringify(existing));
+        } catch (e) {}
+        setSuggestion('');
+        setSent(true);
+        setTimeout(() => setSent(false), 3000);
+      };
+
+      return (
+        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+              <Icon name="MessageSquare" className="w-4 h-4 text-indigo-600" />
+              Suggestion Box
+            </label>
+            {sent && <span className="text-[11px] font-bold text-emerald-600">Thanks! Saved</span>}
+          </div>
+          <textarea
+            rows={2}
+            value={suggestion}
+            onChange={(e) => setSuggestion(e.target.value)}
+            placeholder="Share an idea or feature request for gifter..."
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={handleSubmitSuggestion}
+            disabled={!suggestion.trim()}
+            className="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-40"
+          >
+            Send Suggestion
+          </button>
         </div>
       );
     }
@@ -898,10 +998,16 @@
     function ClaimModal({ item, activeUser, onClose, onSave }) {
       const [status, setStatus] = useState(item.status === 'Available' ? 'Claimed' : item.status);
       const [claimedBy, setClaimedBy] = useState(item.claimedBy || activeUser.name);
+      const [buyerNotes, setBuyerNotes] = useState(item.buyerNotes || '');
 
       const handleSubmit = (e) => {
         e.preventDefault();
-        onSave(item.id, { status, claimedBy: claimedBy.trim() || activeUser.name, claimedByPersonId: activeUser.id });
+        onSave(item.id, {
+          status,
+          claimedBy: claimedBy.trim() || activeUser.name,
+          claimedByPersonId: activeUser.id,
+          buyerNotes: buyerNotes.trim()
+        });
       };
 
       return (
@@ -917,10 +1023,22 @@
               ))}
             </div>
             {status !== 'Available' && (
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Who Claimed It</label>
-                <input type="text" value={claimedBy} onChange={(e) => setClaimedBy(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-              </div>
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Who Claimed It</label>
+                  <input type="text" value={claimedBy} onChange={(e) => setClaimedBy(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Secret Note (hidden from recipient)</label>
+                  <textarea
+                    rows={2}
+                    value={buyerNotes}
+                    onChange={(e) => setBuyerNotes(e.target.value)}
+                    placeholder="Private notes about this gift..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  />
+                </div>
+              </>
             )}
             <button type="submit" className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm">{status === 'Available' ? 'Release Claim' : `Save as ${status}`}</button>
           </form>
