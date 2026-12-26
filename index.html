@@ -720,6 +720,236 @@
               </div>
             )}
 
+            {/* FAMILY */}
+            {activeTab === 'family' && (
+              selectedPersonId ? (() => {
+                const person = getPerson(selectedPersonId);
+                if (!person) {
+                  return null;
+                }
+                const isMe = person.id === activeUserId;
+                const personItems = items.filter((it) => it.recipientIds.includes(person.id));
+                return (
+                  <div className="space-y-4">
+                    <button
+                      onClick={() => setSelectedPersonId(null)}
+                      className="text-sm font-bold text-indigo-600 dark:text-indigo-400"
+                    >
+                      ← Back to Family
+                    </button>
+                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center justify-between shadow-sm">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Avatar person={person} size="lg" />
+                        <div className="min-w-0">
+                          <h2 className="text-lg font-extrabold truncate">{person.name}</h2>
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {(person.groupIds || []).map((gid) => getGroupName(gid)).join(' • ')}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setItemModal({ mode: 'add', defaultRecipientIds: [person.id] })}
+                        className="px-3 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 text-xs font-bold shrink-0"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                    {personItems.length === 0 ? (
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
+                        <p className="text-sm font-bold">No items yet</p>
+                      </div>
+                    ) : (
+                      personItems.map((it) => {
+                        const st = STATUS_STYLES[it.status] || STATUS_STYLES.Available;
+                        return (
+                          <div key={it.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                {it.isJoint && (
+                                  <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300 mb-1">
+                                    Shared: {it.recipientIds.map((rid) => getPerson(rid)?.name || 'Member').join(' & ')}
+                                  </span>
+                                )}
+                                <h3 className="font-bold">{it.name}</h3>
+                              </div>
+                              {!isMe && (
+                                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${st.badge}`}>
+                                  {it.status}
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-3 text-xs text-slate-600 dark:text-slate-400">
+                              {it.price && <span className="font-semibold text-emerald-700 dark:text-emerald-400">{it.price}</span>}
+                              {it.quantity > 1 && <span>Qty: {it.quantity}</span>}
+                              {it.link && <a href={it.link} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-semibold underline">Link</a>}
+                            </div>
+                            {it.notes && <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 p-2 rounded-xl">{it.notes}</p>}
+                            {!isMe && (
+                              <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+                                <span className="text-xs text-slate-500 dark:text-slate-400">
+                                  {it.status === 'Available' ? 'Available to claim' : `Claimed by ${it.claimedBy || 'someone'}`}
+                                </span>
+                                <button
+                                  onClick={() => setClaimModal(it)}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-bold ${it.status === 'Available' ? 'bg-indigo-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200'}`}
+                                >
+                                  {it.status === 'Available' ? 'Claim Gift' : 'Update'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                );
+              })() : (
+                <div className="space-y-4">
+                  {/* Group Filter Pills */}
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                    <button
+                      onClick={() => setSelectedGroupFilter('all')}
+                      className={`px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap ${selectedGroupFilter === 'all' ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}`}
+                    >
+                      All Groups
+                    </button>
+                    {groups.map((g) => (
+                      <button
+                        key={g.id}
+                        onClick={() => setSelectedGroupFilter(g.id)}
+                        className={`px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap ${selectedGroupFilter === g.id ? 'bg-indigo-600 text-white' : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'}`}
+                      >
+                        {g.name}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Person Finder Dropdown */}
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onFocus={() => setSearchOpen(true)}
+                      onBlur={() => setTimeout(() => setSearchOpen(false), 200)}
+                      onChange={(e) => { setSearchQuery(e.target.value); setSearchOpen(true); }}
+                      placeholder="Find someone by name or email..."
+                      className="w-full px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                    {searchOpen && (
+                      <div className="absolute left-0 right-0 mt-1.5 z-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-lg max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                        {searchMatches.length === 0 ? (
+                          <p className="p-3 text-xs text-slate-500 dark:text-slate-400 text-center">No matching people found.</p>
+                        ) : (
+                          searchMatches.map((p) => {
+                            const already = connectedPeople.some((c) => c.id === p.id);
+                            return (
+                              <div key={p.id} className="p-3 flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <Avatar person={p} size="sm" />
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-bold truncate">{p.name}</p>
+                                    {p.email && <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{p.email}</p>}
+                                  </div>
+                                </div>
+                                {already ? (
+                                  <button
+                                    onMouseDown={() => setSelectedPersonId(p.id)}
+                                    className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0"
+                                  >
+                                    View
+                                  </button>
+                                ) : (
+                                  <button
+                                    onMouseDown={() => handleConnectPerson(p)}
+                                    className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0"
+                                  >
+                                    Add
+                                  </button>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Connected People List */}
+                  <div className="space-y-2.5">
+                    {connectedPeople
+                      .filter((p) => selectedGroupFilter === 'all' || (p.groupIds || []).includes(selectedGroupFilter))
+                      .map((person) => {
+                        const pItems = items.filter((it) => it.recipientIds.includes(person.id));
+                        return (
+                          <button
+                            key={person.id}
+                            onClick={() => setSelectedPersonId(person.id)}
+                            className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between shadow-sm text-left"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <Avatar person={person} />
+                              <div className="min-w-0">
+                                <p className="font-bold truncate">{person.name}</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">{pItems.length} {pItems.length === 1 ? 'item' : 'items'}</p>
+                              </div>
+                            </div>
+                            <span className="text-slate-400 font-bold">›</span>
+                          </button>
+                        );
+                      })}
+                    {connectedPeople.length === 0 && (
+                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
+                        <p className="text-sm font-bold">No connections yet</p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Search above or share your invite link to add family and friends.</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )
+            )}
+
+            {/* MY BUYS */}
+            {activeTab === 'mybuys' && (
+              <div className="space-y-3">
+                <h2 className="text-sm font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wide">
+                  My Buys ({myBuysItems.length})
+                </h2>
+                {myBuysItems.length === 0 ? (
+                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center">
+                    <p className="text-sm font-bold">Nothing claimed yet</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">Visit the Family tab to claim a gift.</p>
+                  </div>
+                ) : (
+                  myBuysItems.map((it) => {
+                    const st = STATUS_STYLES[it.status] || STATUS_STYLES.Claimed;
+                    const recNames = it.recipientIds.map((rid) => getPerson(rid)?.name || 'Member').join(' & ');
+                    return (
+                      <div key={it.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-bold text-indigo-600 dark:text-indigo-400">For: {recNames}</p>
+                            <h3 className="font-bold">{it.name}</h3>
+                          </div>
+                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${st.badge}`}>
+                            {it.status}
+                          </span>
+                        </div>
+                        {it.buyerNotes && <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 p-2 rounded-xl">{it.buyerNotes}</p>}
+                        <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-slate-800">
+                          <button
+                            onClick={() => setClaimModal(it)}
+                            className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold"
+                          >
+                            Edit / Release
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
             {/* GROUPS */}
             {activeTab === 'groups' && (
               <GroupsTab
@@ -1158,6 +1388,194 @@
                 </div>
               ))
             )}
+          </div>
+        </div>
+      );
+    }
+
+    function ProfileModal({ activeUser, email, darkMode, onToggleDarkMode, onClose, onSave, onSignOut }) {
+      const [name, setName] = useState(activeUser?.name || '');
+      const [colorIdx, setColorIdx] = useState(typeof activeUser?.colorIdx === 'number' ? activeUser.colorIdx : 4);
+      const [avatarUrl, setAvatarUrl] = useState(activeUser?.avatarUrl || '');
+      const [privacyMode, setPrivacyMode] = useState(activeUser?.privacyMode || 'open');
+      const [saving, setSaving] = useState(false);
+      const [saveError, setSaveError] = useState('');
+      const [suggestions, setSuggestions] = useState(() => {
+        try {
+          const saved = localStorage.getItem(SUGGESTIONS_KEY);
+          return saved ? JSON.parse(saved) : [];
+        } catch { return []; }
+      });
+      const [newIdea, setNewIdea] = useState('');
+
+      const saveSuggestions = (list) => {
+        setSuggestions(list);
+        try { localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(list)); } catch {}
+      };
+
+      const handlePhoto = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => setAvatarUrl(String(reader.result || ''));
+        reader.readAsDataURL(file);
+      };
+
+      const handleSubmit = async (e) => {
+        e.preventDefault();
+        setSaveError('');
+        if (!name.trim()) {
+          setSaveError('Please enter a display name.');
+          return;
+        }
+        setSaving(true);
+        try {
+          await onSave({ name: name.trim(), colorIdx, avatarUrl, privacyMode });
+        } catch (err) {
+          setSaveError(err?.message || 'Could not save profile.');
+        } finally {
+          setSaving(false);
+        }
+      };
+
+      const privacyOptions = [
+        { id: 'open', label: 'Open' },
+        { id: 'approval', label: 'Approval' },
+        { id: 'hidden', label: 'Hidden' }
+      ];
+
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl max-h-[90vh] overflow-y-auto space-y-5">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold">Profile</h2>
+              <button onClick={onClose} className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold">✕</button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="flex flex-col items-center gap-2">
+                <Avatar person={{ name: name || '?', colorIdx, avatarUrl }} size="lg" />
+                <label className="px-3 py-1.5 rounded-full bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 text-xs font-bold cursor-pointer">
+                  Upload Photo
+                  <input type="file" accept="image/*" onChange={handlePhoto} className="hidden" />
+                </label>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Display Name</label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Avatar Color</label>
+                <div className="flex flex-wrap gap-2">
+                  {AVATAR_COLORS.map((c, idx) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setColorIdx(idx)}
+                      className={`w-8 h-8 rounded-full ${c} ${colorIdx === idx ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white' : ''}`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <div>
+                  <p className="text-xs font-bold">Dark Mode</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Easier on the eyes at night</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={onToggleDarkMode}
+                  className={`w-12 h-7 rounded-full p-1 transition-colors ${darkMode ? 'bg-indigo-600' : 'bg-slate-300'}`}
+                >
+                  <div className={`w-5 h-5 rounded-full bg-white shadow transform transition-transform ${darkMode ? 'translate-x-5' : 'translate-x-0'}`} />
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Privacy</label>
+                <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                  {privacyOptions.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPrivacyMode(opt.id)}
+                      className={`py-2 rounded-xl text-xs font-bold transition-all ${privacyMode === opt.id ? 'bg-white dark:bg-indigo-600 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 dark:text-slate-400'}`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {email && (
+                <p className="text-center text-[11px] text-slate-500 dark:text-slate-400">
+                  Signed in as <strong>{email}</strong>
+                </p>
+              )}
+
+              {saveError && (
+                <p className="text-xs font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-800 rounded-xl p-2.5 text-center">
+                  {saveError}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={saving}
+                className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm disabled:opacity-60"
+              >
+                {saving ? 'Saving...' : 'Save Profile'}
+              </button>
+            </form>
+
+            {/* Suggestion Box */}
+            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5">
+              <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">Suggestion Box</h3>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!newIdea.trim()) return;
+                  saveSuggestions([{ id: 's_' + Date.now(), text: newIdea.trim(), votes: 1 }, ...suggestions]);
+                  setNewIdea('');
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  value={newIdea}
+                  onChange={(e) => setNewIdea(e.target.value)}
+                  placeholder="Share an idea for gifter..."
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-xs"
+                />
+                <button type="submit" className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0">Post</button>
+              </form>
+              {suggestions.map((s) => (
+                <div key={s.id} className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-2 text-xs">
+                  <span className="truncate">{s.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => saveSuggestions(suggestions.map((x) => (x.id === s.id ? { ...x, votes: (x.votes || 0) + 1 } : x)))}
+                    className="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 font-bold shrink-0"
+                  >
+                    ▲ {s.votes || 0}
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <button
+              onClick={onSignOut}
+              className="w-full py-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-rose-600 dark:text-rose-400 text-xs font-bold"
+            >
+              Sign Out
+            </button>
           </div>
         </div>
       );
