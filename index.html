@@ -56,6 +56,7 @@
       'bg-rose-500', 'bg-amber-500', 'bg-emerald-500', 'bg-sky-500',
       'bg-indigo-500', 'bg-violet-500', 'bg-fuchsia-500', 'bg-teal-500', 'bg-orange-500'
     ];
+    const SUGGESTIONS_KEY = 'gifter_suggestions_v1';
 
     // --- DB <-> App Mappers ---
     const mapProfileFromDb = (r) => ({
@@ -165,6 +166,18 @@
       });
       const [toast, setToast] = useState(null);
       const [syncing, setSyncing] = useState(false);
+      const [darkMode, setDarkMode] = useState(() => {
+        try { return localStorage.getItem('gifter_dark_mode') === 'true'; } catch { return false; }
+      });
+
+      useEffect(() => {
+        try { localStorage.setItem('gifter_dark_mode', darkMode ? 'true' : 'false'); } catch {}
+        if (darkMode) {
+          document.documentElement.classList.add('dark');
+        } else {
+          document.documentElement.classList.remove('dark');
+        }
+      }, [darkMode]);
 
       const showToast = useCallback((msg) => {
         setToast(msg);
@@ -570,19 +583,19 @@
       const invitePerson = invitePromptId ? getPerson(invitePromptId) : null;
 
       return (
-        <div className="min-h-screen bg-slate-50 text-slate-900 pb-24">
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-24 transition-colors">
           {/* Header */}
-          <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-3">
+          <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 py-3">
             <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <img
                   src="./icon.png"
                   alt="gifter"
                   onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.nextSibling.style.display = 'flex'; }}
-                  className="w-8 h-8 rounded-xl shadow-sm object-cover"
+                  className="w-9 h-9 rounded-xl shadow-sm object-cover shrink-0"
                 />
-                <div className="w-8 h-8 rounded-xl bg-indigo-600 text-white hidden items-center justify-center shadow-sm">
-                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white hidden items-center justify-center shadow-sm shrink-0">
+                  <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                     <rect x="3" y="8" width="18" height="4" rx="1"></rect>
                     <path d="M12 8v13"></path>
                     <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"></path>
@@ -590,17 +603,20 @@
                   </svg>
                 </div>
                 <div>
-                  <h1 className="text-base font-extrabold leading-none">gifter</h1>
-                  <p className="text-[10px] text-slate-500">{syncing ? 'Syncing...' : 'Live'}</p>
+                  <h1 className="text-base font-extrabold tracking-tight leading-none">gifter</h1>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{syncing ? 'Syncing...' : 'Christmas 2026'}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowNotifModal(true)}
-                  className="relative p-2 rounded-full bg-slate-100 text-slate-700"
+                  className="relative p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                   aria-label="Notifications"
                 >
-                  🔔
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                  </svg>
                   {unreadCount > 0 && (
                     <span className="absolute -top-0.5 -right-0.5 w-4 h-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
                       {unreadCount}
@@ -609,7 +625,7 @@
                 </button>
                 <button
                   onClick={() => setShowProfileModal(true)}
-                  className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full bg-slate-100 border border-slate-200"
+                  className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors"
                 >
                   <Avatar person={activeUser} size="sm" />
                   <span className="text-xs font-bold max-w-[80px] truncate">{activeUser.name}</span>
@@ -865,20 +881,58 @@
           </main>
 
           {/* Bottom Nav */}
-          <nav className="fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200">
+          <nav className="fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800">
             <div className="max-w-lg mx-auto grid grid-cols-4 h-16">
               {[
-                { id: 'mylist', label: 'My List', icon: '🔒' },
-                { id: 'family', label: 'People', icon: '👥' },
-                { id: 'mybuys', label: 'My Buys', icon: '🛍️' },
-                { id: 'groups', label: 'Groups', icon: '📁' }
+                {
+                  id: 'mylist',
+                  label: 'My List',
+                  svg: (
+                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                      <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                  )
+                },
+                {
+                  id: 'family',
+                  label: 'Family',
+                  svg: (
+                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                      <circle cx="9" cy="7" r="4"></circle>
+                      <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                    </svg>
+                  )
+                },
+                {
+                  id: 'mybuys',
+                  label: 'My Buys',
+                  svg: (
+                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"></path>
+                      <line x1="3" y1="6" x2="21" y2="6"></line>
+                      <path d="M16 10a4 4 0 0 1-8 0"></path>
+                    </svg>
+                  )
+                },
+                {
+                  id: 'groups',
+                  label: 'Groups',
+                  svg: (
+                    <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                  )
+                }
               ].map((t) => (
                 <button
                   key={t.id}
                   onClick={() => { setActiveTab(t.id); if (t.id !== 'family') setSelectedPersonId(null); }}
-                  className={`flex flex-col items-center justify-center gap-0.5 ${activeTab === t.id ? 'text-indigo-600 font-extrabold' : 'text-slate-400 font-semibold'}`}
+                  className={`flex flex-col items-center justify-center gap-1 transition-colors ${activeTab === t.id ? 'text-indigo-600 dark:text-indigo-400 font-extrabold' : 'text-slate-400 dark:text-slate-500 font-semibold'}`}
                 >
-                  <span className="text-lg leading-none">{t.icon}</span>
+                  {t.svg}
                   <span className="text-[10px]">{t.label}</span>
                 </button>
               ))}
@@ -969,9 +1023,12 @@
             <ProfileModal
               activeUser={activeUser}
               email={session.user.email}
+              darkMode={darkMode}
+              onToggleDarkMode={() => setDarkMode((d) => !d)}
               onClose={() => setShowProfileModal(false)}
               onSave={handleSaveProfile}
               onSignOut={handleSignOut}
+              showToast={showToast}
             />
           )}
 
@@ -999,13 +1056,57 @@
       );
     }
 
-    function ProfileModal({ activeUser, email, onClose, onSave, onSignOut }) {
+    function ProfileModal({ activeUser, email, darkMode, onToggleDarkMode, onClose, onSave, onSignOut, showToast }) {
       const [name, setName] = useState(activeUser?.name || '');
       const [colorIdx, setColorIdx] = useState(activeUser?.colorIdx ?? 4);
       const [avatarUrl, setAvatarUrl] = useState(activeUser?.avatarUrl || '');
       const [privacyMode, setPrivacyMode] = useState(activeUser?.privacyMode || 'open');
       const [saving, setSaving] = useState(false);
       const [saveError, setSaveError] = useState('');
+      const [newSuggestion, setNewSuggestion] = useState('');
+      const [suggestions, setSuggestions] = useState(() => {
+        try {
+          const saved = localStorage.getItem(SUGGESTIONS_KEY);
+          return saved ? JSON.parse(saved) : [
+            { id: 'sg_1', text: 'Shared Christmas Eve countdown banner', author: 'Alex', votes: 3, votedByMe: false },
+            { id: 'sg_2', text: 'Price filter on Family wish lists', author: 'Jordan', votes: 2, votedByMe: false }
+          ];
+        } catch {
+          return [];
+        }
+      });
+
+      const handlePhotoChange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') setAvatarUrl(reader.result);
+        };
+        reader.readAsDataURL(file);
+      };
+
+      const handleAddSuggestion = () => {
+        if (!newSuggestion.trim()) return;
+        const next = [
+          { id: 'sg_' + Date.now(), text: newSuggestion.trim(), author: name.trim() || 'Me', votes: 1, votedByMe: true },
+          ...suggestions
+        ];
+        setSuggestions(next);
+        try { localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(next)); } catch {}
+        setNewSuggestion('');
+        if (showToast) showToast('Suggestion added!');
+      };
+
+      const handleToggleVote = (id) => {
+        const next = suggestions.map((s) =>
+          s.id === id
+            ? { ...s, votedByMe: !s.votedByMe, votes: s.votedByMe ? Math.max(0, s.votes - 1) : s.votes + 1 }
+            : s
+        );
+        setSuggestions(next);
+        try { localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(next)); } catch {}
+      };
 
       const handleSubmit = async (e) => {
         if (e && e.preventDefault) e.preventDefault();
@@ -1025,54 +1126,86 @@
       };
 
       return (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto text-slate-900 dark:text-slate-100">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-extrabold">Your Profile</h2>
-              <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 text-xs font-bold">✕</button>
+              <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold">✕</button>
             </div>
 
-            <div className="flex justify-center">
+            {/* Avatar + Photo Upload */}
+            <div className="flex flex-col items-center gap-2">
               <Avatar person={{ name: name || '?', colorIdx, avatarUrl }} size="lg" />
+              <div className="flex items-center gap-2">
+                <label className="cursor-pointer px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-300 text-xs font-bold">
+                  Upload Photo
+                  <input type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
+                </label>
+                {avatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setAvatarUrl('')}
+                    className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Display Name</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Display Name</label>
               <input
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Avatar Color</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Avatar Color</label>
               <div className="flex flex-wrap gap-2">
                 {AVATAR_COLORS.map((cls, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setColorIdx(idx)}
-                    className={`w-8 h-8 rounded-full ${cls} ${colorIdx === idx ? 'ring-2 ring-offset-2 ring-slate-900' : ''}`}
+                    className={`w-8 h-8 rounded-full ${cls} ${colorIdx === idx ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}`}
                   />
                 ))}
               </div>
             </div>
 
+            {/* Dark Mode Toggle */}
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <div>
+                <p className="text-xs font-bold">Dark Mode</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">Easier on the eyes at night</p>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleDarkMode}
+                className={`w-12 h-7 rounded-full transition-colors p-1 ${darkMode ? 'bg-indigo-600' : 'bg-slate-300'}`}
+              >
+                <div className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${darkMode ? 'translate-x-5' : 'translate-x-0'}`} />
+              </button>
+            </div>
+
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Privacy</label>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Privacy</label>
               <select
                 value={privacyMode}
                 onChange={(e) => setPrivacyMode(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-sm bg-white dark:bg-slate-800"
               >
                 <option value="open">Open — anyone can find & add me</option>
+                <option value="approval">Approval Required — I approve requests</option>
                 <option value="hidden">Hidden — invite link only</option>
               </select>
             </div>
 
-            {email && <p className="text-xs text-slate-500 text-center">Signed in as <strong>{email}</strong></p>}
+            {email && <p className="text-xs text-slate-500 dark:text-slate-400 text-center">Signed in as <strong>{email}</strong></p>}
 
             {saveError && (
               <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold text-center">
@@ -1089,10 +1222,48 @@
               {saving ? 'Saving...' : 'Save Profile'}
             </button>
 
+            {/* Suggestion Box */}
+            <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2.5">
+              <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-600 dark:text-slate-400">Suggestion Box</h3>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newSuggestion}
+                  onChange={(e) => setNewSuggestion(e.target.value)}
+                  placeholder="Share an idea for gifter..."
+                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddSuggestion}
+                  className="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-indigo-600 text-white text-xs font-bold shrink-0"
+                >
+                  Post
+                </button>
+              </div>
+              <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                {suggestions.map((s) => (
+                  <div key={s.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold truncate">{s.text}</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">by {s.author}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleVote(s.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border shrink-0 ${s.votedByMe ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
+                    >
+                      ▲ {s.votes}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
             <button
               type="button"
               onClick={onSignOut}
-              className="w-full py-2.5 rounded-2xl bg-slate-100 text-slate-600 font-bold text-xs"
+              className="w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-xs"
             >
               Sign Out
             </button>
