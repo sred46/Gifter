@@ -169,6 +169,14 @@
       const [searchQuery, setSearchQuery] = useState('');
       const [showAccountModal, setShowAccountModal] = useState(false);
       const [showInviteModal, setShowInviteModal] = useState(false);
+      const [pendingInviteId, setPendingInviteId] = useState(() => {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          return params.get('invite') || null;
+        } catch (e) {
+          return null;
+        }
+      });
       const [itemModal, setItemModal] = useState(null);
       const [claimModal, setClaimModal] = useState(null);
       const [toast, setToast] = useState(null);
@@ -343,78 +351,21 @@
         }
       };
 
-      const myWishItems = useMemo(
-        () => items.filter((it) => !it.isJoint && it.recipientIds.includes(activeUser.id)),
-        [items, activeUser.id]
-      );
+      const clearInviteParam = () => {
+        setPendingInviteId(null);
+        try {
+          const url = new URL(window.location.href);
+          url.searchParams.delete('invite');
+          window.history.replaceState({}, '', url.toString());
+        } catch (e) {}
+      };
 
-      const myBuysItems = useMemo(
-        () => items.filter((it) => it.status !== 'Available' && it.claimedByPersonId === activeUser.id),
-        [items, activeUser.id]
-      );
-
-      const filteredPeople = useMemo(() => {
-        return people.filter((p) => {
-          if (selectedGroupFilter !== 'all' && !p.groupIds.includes(selectedGroupFilter)) return false;
-          if (searchQuery.trim() && !p.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
-          return true;
-        });
-      }, [people, selectedGroupFilter, searchQuery]);
-
-      const renderItemCard = (item, { forceHideClaim = false } = {}) => {
-        const hideClaimDetails = forceHideClaim || isRecipientOf(item, activeUser.id);
-        const st = STATUS_STYLES[item.status] || STATUS_STYLES.Available;
-        return (
-          <div key={item.id} className={`bg-white rounded-2xl border shadow-sm overflow-hidden ${!hideClaimDetails && item.status !== 'Available' ? st.border : 'border-slate-200/80'}`}>
-            <div className="p-4">
-              <div className="flex items-start justify-between gap-2 mb-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {item.priority && (
-                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${PRIORITY_STYLES[item.priority] || PRIORITY_STYLES.Medium}`}>{item.priority}</span>
-                  )}
-                  {item.occasion && item.occasion !== 'Any' && (
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">{item.occasion}</span>
-                  )}
-                </div>
-                {!hideClaimDetails && (
-                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border shrink-0 ${st.badge}`}>
-                    <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />{item.status}
-                  </span>
-                )}
-              </div>
-              <h3 className="text-base font-bold text-slate-900 leading-snug">{item.name}</h3>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-slate-600">
-                {item.quantity > 1 && <span className="font-semibold text-slate-700">Qty: {item.quantity}</span>}
-                {item.price && <span className="font-medium text-emerald-700">${item.price.replace(/^\$/, '')}</span>}
-                {item.link && (
-                  <a href={item.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-indigo-600 font-semibold hover:underline">
-                    <Icon name="ExternalLink" className="w-3.5 h-3.5" /> View Link
-                  </a>
-                )}
-              </div>
-              {item.notes && <p className="mt-2 text-xs text-slate-600 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">{item.notes}</p>}
-              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                {hideClaimDetails ? (
-                  <div className="flex items-center justify-end w-full gap-1">
-                    <button onClick={() => setItemModal({ mode: 'edit', item })} className="p-2 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-indigo-50">
-                      <Icon name="Edit3" className="w-4 h-4" />
-                    </button>
-                    <button onClick={() => handleDeleteItem(item.id)} className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50">
-                      <Icon name="Trash2" className="w-4 h-4" />
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between w-full gap-2">
-                    <span className="text-xs font-medium text-slate-600">{item.status === 'Available' ? 'Not claimed yet' : `Claimed by ${item.claimedBy || 'Someone'}`}</span>
-                    <button onClick={() => setClaimModal(item)} className={`px-3.5 py-2 rounded-xl text-xs font-bold ${item.status === 'Available' ? `${accentBg} text-white` : 'bg-slate-100 text-slate-700 border border-slate-200'}`}>
-                      {item.status === 'Available' ? 'Claim Gift' : 'Update'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        );
+      const handleShareBackAccept = () => {
+        const inviter = getPerson(pendingInviteId);
+        const inviterName = inviter ? inviter.name : 'them';
+        clearInviteParam();
+        setShowInviteModal(true);
+        showToast(`Ready to share your list back with ${inviterName}!`);
       };
 
       // --- Show Auth Screen if NOT signed in ---
@@ -661,6 +612,48 @@
                   <input type="text" readOnly value={`${window.location.origin}/?invite=${activeUser.id}`} className="bg-transparent text-xs font-medium text-slate-700 flex-1 min-w-0 focus:outline-none" />
                   <button onClick={() => copyToClipboard(`${window.location.origin}/?invite=${activeUser.id}`)} className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl ${accentBg} text-white text-xs font-bold shrink-0`}>
                     <Icon name="Copy" className="w-3.5 h-3.5" /> Copy
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {pendingInviteId && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className={`w-10 h-10 rounded-2xl ${accentBg} flex items-center justify-center text-white shadow-sm shrink-0`}>
+                      <Icon name="Share2" className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-extrabold text-slate-900">Share Your List Back?</h2>
+                      <p className="text-xs text-slate-500">
+                        {getPerson(pendingInviteId)?.name || 'Someone'} shared their wish list with you!
+                      </p>
+                    </div>
+                  </div>
+                  <button onClick={clearInviteParam} className="p-2 rounded-full bg-slate-100 text-slate-600">
+                    <Icon name="X" className="w-4 h-4" />
+                  </button>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  Would you like to share your wish list back with <strong>{getPerson(pendingInviteId)?.name || 'them'}</strong> so you can both see each other's lists?
+                </p>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={clearInviteParam}
+                    className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold"
+                  >
+                    Not Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleShareBackAccept}
+                    className={`flex-1 py-2.5 rounded-2xl ${accentBg} text-white text-xs font-bold shadow-sm`}
+                  >
+                    Yes, Share Back
                   </button>
                 </div>
               </div>
