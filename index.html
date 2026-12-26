@@ -177,6 +177,7 @@
           return null;
         }
       });
+      const [addBackPrompt, setAddBackPrompt] = useState(null); // { personId, personName }
       const [itemModal, setItemModal] = useState(null);
       const [claimModal, setClaimModal] = useState(null);
       const [toast, setToast] = useState(null);
@@ -208,6 +209,124 @@
           colorIdx: 4
         };
       }, [people, activeUserId, session, groups]);
+
+      const handleSaveProfile = ({ name, colorIdx, avatarUrl, privacyMode }) => {
+        const cleanName = name.trim();
+        if (!cleanName) return;
+        const myId = activeUser.id;
+        const discoverable = privacyMode !== 'hidden';
+        const requirePermission = privacyMode === 'approval';
+        setData((prev) => {
+          const exists = prev.people.some((p) => p.id === myId);
+          const nextPeople = exists
+            ? prev.people.map((p) =>
+                p.id === myId
+                  ? {
+                      ...p,
+                      name: cleanName,
+                      colorIdx,
+                      avatarUrl,
+                      privacyMode: privacyMode || 'open',
+                      discoverable,
+                      requirePermission
+                    }
+                  : p
+              )
+            : [
+                {
+                  id: myId,
+                  name: cleanName,
+                  colorIdx,
+                  avatarUrl,
+                  privacyMode: privacyMode || 'open',
+                  discoverable,
+                  requirePermission,
+                  groupIds: prev.groups.map((g) => g.id),
+                  connectedIds: []
+                },
+                ...prev.people
+              ];
+          return { ...prev, people: nextPeople, activeUserId: myId };
+        });
+        setShowAccountModal(false);
+        showToast('Profile updated!');
+      };
+
+      const handleRequestOrAddUser = (targetPerson) => {
+        if (!targetPerson || targetPerson.id === activeUser.id) return;
+        const myId = activeUser.id;
+        const mode = targetPerson.privacyMode || (targetPerson.discoverable === false ? 'hidden' : targetPerson.requirePermission ? 'approval' : 'open');
+
+        if (mode === 'approval') {
+          setData((prev) => {
+            const requests = prev.pendingRequests || [];
+            const already = requests.some((r) => r.fromId === myId && r.toId === targetPerson.id);
+            if (already) return prev;
+            return {
+              ...prev,
+              pendingRequests: [
+                ...requests,
+                { id: 'req_' + Date.now(), fromId: myId, toId: targetPerson.id, createdAt: Date.now() }
+              ]
+            };
+          });
+          showToast(`Request sent to ${targetPerson.name}!`);
+          return;
+        }
+
+        // Instant add
+        setData((prev) => ({
+          ...prev,
+          people: prev.people.map((p) => {
+            if (p.id !== myId) return p;
+            const current = Array.isArray(p.connectedIds) ? p.connectedIds : [];
+            return current.includes(targetPerson.id) ? p : { ...p, connectedIds: [...current, targetPerson.id] };
+          })
+        }));
+        showToast(`Added ${targetPerson.name}!`);
+        setAddBackPrompt({ personId: targetPerson.id, personName: targetPerson.name });
+      };
+
+      const handleAcceptRequest = (req) => {
+        const requester = getPerson(req.fromId);
+        setData((prev) => ({
+          ...prev,
+          pendingRequests: (prev.pendingRequests || []).filter((r) => r.id !== req.id),
+          people: prev.people.map((p) => {
+            if (p.id !== req.fromId) return p;
+            const current = Array.isArray(p.connectedIds) ? p.connectedIds : [];
+            return current.includes(req.toId) ? p : { ...p, connectedIds: [...current, req.toId] };
+          })
+        }));
+        if (requester) {
+          showToast(`Approved ${requester.name}!`);
+          setAddBackPrompt({ personId: requester.id, personName: requester.name });
+        }
+      };
+
+      const handleDeclineRequest = (reqId) => {
+        setData((prev) => ({
+          ...prev,
+          pendingRequests: (prev.pendingRequests || []).filter((r) => r.id !== reqId)
+        }));
+        showToast('Request declined');
+      };
+
+      const handleConfirmAddBack = () => {
+        if (!addBackPrompt) return;
+        const targetId = addBackPrompt.personId;
+        const targetName = addBackPrompt.personName;
+        setData((prev) => ({
+          ...prev,
+          people: prev.people.map((p) => {
+            if (p.id !== targetId) return p;
+            const current = Array.isArray(p.connectedIds) ? p.connectedIds : [];
+            return current.includes(activeUser.id) ? p : { ...p, connectedIds: [...current, activeUser.id] };
+          })
+        }));
+        setAddBackPrompt(null);
+        showToast(`Added ${targetName} back!`);
+      };
 
       const accentIdx = (activeUser?.colorIdx || 0) % AVATAR_COLORS.length;
       const accentBg = AVATAR_COLORS[accentIdx];
@@ -392,32 +511,6 @@
         setShowAccountModal(false);
         setAuthSent(false);
         setAuthEmail('');
-      };
-
-      const handleSaveProfile = ({ name, colorIdx, avatarUrl }) => {
-        const cleanName = name.trim();
-        if (!cleanName) return;
-        const myId = activeUser.id;
-        setData((prev) => {
-          const exists = prev.people.some((p) => p.id === myId);
-          const nextPeople = exists
-            ? prev.people.map((p) =>
-                p.id === myId ? { ...p, name: cleanName, colorIdx, avatarUrl } : p
-              )
-            : [
-                {
-                  id: myId,
-                  name: cleanName,
-                  colorIdx,
-                  avatarUrl,
-                  groupIds: prev.groups.map((g) => g.id)
-                },
-                ...prev.people
-              ];
-          return { ...prev, people: nextPeople, activeUserId: myId };
-        });
-        setShowAccountModal(false);
-        showToast('Profile updated!');
       };
 
       const handleSaveItem = (formData) => {
@@ -661,8 +754,32 @@
                   </div>
                   <div className="relative">
                     <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"><Icon name="Search" className="w-4 h-4" /></div>
-                    <input type="text" placeholder="Search family members..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    <input type="text" placeholder="Search users to view or add..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
                   </div>
+
+                  {/* Pending Add Requests */}
+                  {(data.pendingRequests || []).filter((r) => r.toId === activeUser.id).length > 0 && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 space-y-2">
+                      <h4 className="text-xs font-bold text-amber-900">Pending Add Requests</h4>
+                      {(data.pendingRequests || []).filter((r) => r.toId === activeUser.id).map((req) => {
+                        const fromUser = getPerson(req.fromId);
+                        if (!fromUser) return null;
+                        return (
+                          <div key={req.id} className="flex items-center justify-between gap-2 bg-white rounded-xl p-2 border border-amber-100">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Avatar person={fromUser} size="sm" />
+                              <span className="text-xs font-bold text-slate-900 truncate">{fromUser.name}</span>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button onClick={() => handleDeclineRequest(req.id)} className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-bold">Decline</button>
+                              <button onClick={() => handleAcceptRequest(req)} className={`px-2.5 py-1 rounded-lg ${accentBg} text-white text-[11px] font-bold`}>Approve</button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
                   {filteredPeople.length === 0 ? (
                     <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
                       <p className="text-sm font-semibold text-slate-700">No people added yet</p>
@@ -670,18 +787,45 @@
                     </div>
                   ) : (
                     <div className="space-y-2.5">
-                      {filteredPeople.map((person) => (
-                        <button key={person.id} onClick={() => setSelectedPersonId(person.id)} className="w-full bg-white rounded-2xl border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 shadow-sm text-left">
-                          <div className="flex items-center gap-3">
-                            <Avatar person={person} />
-                            <div>
-                              <div className="font-bold text-slate-900">{person.name}</div>
-                              <div className="text-xs text-slate-500">{items.filter((it) => it.recipientIds.includes(person.id)).length} items</div>
-                            </div>
+                      {filteredPeople.map((person) => {
+                        const isMe = person.id === activeUser.id;
+                        const mode = person.privacyMode || (person.discoverable === false ? 'hidden' : person.requirePermission ? 'approval' : 'open');
+                        const myConnections = Array.isArray(activeUser.connectedIds) ? activeUser.connectedIds : [];
+                        const isConnected = isMe || myConnections.includes(person.id);
+                        if (!isMe && !isConnected && mode === 'hidden') return null;
+                        const isRequested = (data.pendingRequests || []).some((r) => r.fromId === activeUser.id && r.toId === person.id);
+                        return (
+                          <div key={person.id} className="w-full bg-white rounded-2xl border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 shadow-sm">
+                            <button onClick={() => setSelectedPersonId(person.id)} className="flex items-center gap-3 min-w-0 flex-1 text-left">
+                              <Avatar person={person} />
+                              <div className="min-w-0">
+                                <div className="font-bold text-slate-900 truncate flex items-center gap-1.5">
+                                  {person.name}
+                                  {mode === 'approval' && !isMe && <Icon name="Lock" className="w-3 h-3 text-slate-400" />}
+                                </div>
+                                <div className="text-xs text-slate-500">{items.filter((it) => it.recipientIds.includes(person.id)).length} items</div>
+                              </div>
+                            </button>
+                            {!isMe && !isConnected ? (
+                              <button
+                                onClick={() => handleRequestOrAddUser(person)}
+                                disabled={isRequested}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold shrink-0 ${
+                                  isRequested
+                                    ? 'bg-slate-100 text-slate-500'
+                                    : `${accentBg} text-white`
+                                }`}
+                              >
+                                {isRequested ? 'Requested' : mode === 'approval' ? 'Request' : 'Add'}
+                              </button>
+                            ) : (
+                              <button onClick={() => setSelectedPersonId(person.id)} className="p-1 text-slate-400" aria-label="View list">
+                                <Icon name="ChevronRight" className="w-5 h-5" />
+                              </button>
+                            )}
                           </div>
-                          <Icon name="ChevronRight" className="w-5 h-5 text-slate-400" />
-                        </button>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -786,7 +930,7 @@
                     <div>
                       <h2 className="text-lg font-extrabold text-slate-900">Share Your List Back?</h2>
                       <p className="text-xs text-slate-500">
-                        {getPerson(pendingInviteId)?.name || 'Someone'} shared their wish list with you!
+                        You opened an invite link from <strong>{getPerson(pendingInviteId)?.name || 'a friend'}</strong>.
                       </p>
                     </div>
                   </div>
@@ -794,9 +938,6 @@
                     <Icon name="X" className="w-4 h-4" />
                   </button>
                 </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Would you like to share your wish list back with <strong>{getPerson(pendingInviteId)?.name || 'them'}</strong> so you can both see each other's lists?
-                </p>
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
@@ -811,6 +952,43 @@
                     className={`flex-1 py-2.5 rounded-2xl ${accentBg} text-white text-xs font-bold shadow-sm`}
                   >
                     Yes, Share Back
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {addBackPrompt && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className={`w-10 h-10 rounded-2xl ${accentBg} flex items-center justify-center text-white shadow-sm shrink-0`}>
+                      <Icon name="UserPlus" className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h2 className="text-lg font-extrabold text-slate-900">Add {addBackPrompt.personName} Back?</h2>
+                      <p className="text-xs text-slate-500">So you can both see each other's wish lists.</p>
+                    </div>
+                  </div>
+                  <button onClick={() => setAddBackPrompt(null)} className="p-2 rounded-full bg-slate-100 text-slate-600">
+                    <Icon name="X" className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setAddBackPrompt(null)}
+                    className="flex-1 py-2.5 rounded-2xl bg-slate-100 text-slate-700 text-xs font-bold"
+                  >
+                    Not Now
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmAddBack}
+                    className={`flex-1 py-2.5 rounded-2xl ${accentBg} text-white text-xs font-bold shadow-sm`}
+                  >
+                    Yes, Add Back
                   </button>
                 </div>
               </div>
@@ -844,6 +1022,14 @@
       const [name, setName] = useState(activeUser?.name || '');
       const [colorIdx, setColorIdx] = useState(activeUser?.colorIdx || 0);
       const [avatarUrl, setAvatarUrl] = useState(activeUser?.avatarUrl || '');
+      const [privacyMode, setPrivacyMode] = useState(
+        activeUser?.privacyMode ||
+          (activeUser?.discoverable === false
+            ? 'hidden'
+            : activeUser?.requirePermission
+            ? 'approval'
+            : 'open')
+      );
       const [uploading, setUploading] = useState(false);
 
       const handlePhotoChange = (e) => {
@@ -877,7 +1063,7 @@
       const handleSubmit = (e) => {
         e.preventDefault();
         if (!name.trim()) return;
-        onSave({ name: name.trim(), colorIdx, avatarUrl });
+        onSave({ name: name.trim(), colorIdx, avatarUrl, privacyMode });
       };
 
       const profileAccentBg = AVATAR_COLORS[colorIdx % AVATAR_COLORS.length];
@@ -937,6 +1123,39 @@
               >
                 {darkMode ? 'On' : 'Off'}
               </button>
+            </div>
+
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                <Icon name="ShieldCheck" className="w-4 h-4 text-indigo-600" />
+                Privacy & Discovery
+              </h3>
+              <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-200/80">
+                {[
+                  { id: 'hidden', label: "Can't be found" },
+                  { id: 'approval', label: 'Ask to add' },
+                  { id: 'open', label: 'Anyone can gift' }
+                ].map((opt) => {
+                  const active = privacyMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPrivacyMode(opt.id)}
+                      className={`py-2 px-1.5 rounded-lg text-[10px] font-bold leading-tight text-center transition-all ${
+                        active ? `${profileAccentBg} text-white shadow-sm` : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500">
+                {privacyMode === 'hidden' && 'Only people with your private invite link can see your list.'}
+                {privacyMode === 'approval' && 'People can find you, but you must approve before they can add you.'}
+                {privacyMode === 'open' && 'Anyone can find your profile and view your wish list.'}
+              </p>
             </div>
 
             {email && <p className="text-xs text-slate-500 text-center">Signed in as <strong>{email}</strong></p>}
