@@ -325,16 +325,20 @@
       const activeUser = useMemo(() => {
         const found = people.find((p) => p.id === activeUserId) || people[0];
         if (found) return found;
-        const emailName = session?.user?.email ? session.user.email.split('@')[0] : 'Me';
         return {
           id: session?.user?.id || 'me',
-          name: emailName,
+          name: session?.user?.email ? session.user.email.split('@')[0] : 'Me',
+          colorIdx: 4,
+          avatarUrl: '',
+          privacyMode: 'open',
+          discoverable: true,
+          requirePermission: false,
           groupIds: groups.map((g) => g.id),
-          colorIdx: 4
+          connectedIds: []
         };
       }, [people, activeUserId, session, groups]);
 
-      const handleSaveProfile = ({ name, colorIdx, avatarUrl, privacyMode }) => {
+      const handleSaveProfile = async ({ name, colorIdx, avatarUrl, privacyMode }) => {
         const cleanName = name.trim();
         if (!cleanName) return;
         const myId = activeUser.id;
@@ -344,54 +348,63 @@
         const nextGroupIds = myExisting?.groupIds || groups.map((g) => g.id);
         const nextConnectedIds = myExisting?.connectedIds || [];
 
-        supabaseClient.from('profiles').upsert({
-          id: myId,
-          name: cleanName,
-          email: session?.user?.email || '',
-          color_idx: colorIdx,
-          avatar_url: avatarUrl || '',
-          privacy_mode: privacyMode || 'open',
-          group_ids: nextGroupIds,
-          connected_ids: nextConnectedIds,
-          updated_at: new Date().toISOString()
-        }).then(({ error }) => {
-          if (error) console.error('Profile save error:', error);
-        });
+        try {
+          const { error } = await supabaseClient.from('profiles').upsert({
+            id: myId,
+            name: cleanName,
+            email: session?.user?.email || '',
+            color_idx: colorIdx,
+            avatar_url: avatarUrl || '',
+            privacy_mode: privacyMode || 'open',
+            group_ids: nextGroupIds,
+            connected_ids: nextConnectedIds,
+            updated_at: new Date().toISOString()
+          });
 
-        setData((prev) => {
-          const exists = prev.people.some((p) => p.id === myId);
-          const nextPeople = exists
-            ? prev.people.map((p) =>
-                p.id === myId
-                  ? {
-                      ...p,
-                      name: cleanName,
-                      colorIdx,
-                      avatarUrl,
-                      privacyMode: privacyMode || 'open',
-                      discoverable,
-                      requirePermission
-                    }
-                  : p
-              )
-            : [
-                {
-                  id: myId,
-                  name: cleanName,
-                  colorIdx,
-                  avatarUrl,
-                  privacyMode: privacyMode || 'open',
-                  discoverable,
-                  requirePermission,
-                  groupIds: nextGroupIds,
-                  connectedIds: nextConnectedIds
-                },
-                ...prev.people
-              ];
-          return { ...prev, people: nextPeople, activeUserId: myId };
-        });
-        setShowAccountModal(false);
-        showToast('Profile updated!');
+          if (error) {
+            console.error('Profile save error:', error);
+            showToast('Save failed: ' + error.message);
+            return;
+          }
+
+          setData((prev) => {
+            const exists = prev.people.some((p) => p.id === myId);
+            const nextPeople = exists
+              ? prev.people.map((p) =>
+                  p.id === myId
+                    ? {
+                        ...p,
+                        name: cleanName,
+                        colorIdx,
+                        avatarUrl,
+                        privacyMode: privacyMode || 'open',
+                        discoverable,
+                        requirePermission
+                      }
+                    : p
+                )
+              : [
+                  {
+                    id: myId,
+                    name: cleanName,
+                    colorIdx,
+                    avatarUrl,
+                    privacyMode: privacyMode || 'open',
+                    discoverable,
+                    requirePermission,
+                    groupIds: nextGroupIds,
+                    connectedIds: nextConnectedIds
+                  },
+                  ...prev.people
+                ];
+            return { ...prev, people: nextPeople, activeUserId: myId };
+          });
+          setShowAccountModal(false);
+          showToast('Profile saved!');
+        } catch (err) {
+          console.error('Profile save error:', err);
+          showToast('Save failed — check your connection');
+        }
       };
 
       const handleRequestOrAddUser = (targetPerson) => {
