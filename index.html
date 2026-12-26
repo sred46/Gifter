@@ -794,49 +794,134 @@
     function SuggestionBox({ activeUser, email }) {
       const [suggestion, setSuggestion] = useState('');
       const [sent, setSent] = useState(false);
+      const [suggestions, setSuggestions] = useState(() => {
+        try {
+          return JSON.parse(localStorage.getItem('gifter_suggestions') || '[]');
+        } catch (e) {
+          return [];
+        }
+      });
+
+      const persistSuggestions = (next) => {
+        setSuggestions(next);
+        try {
+          localStorage.setItem('gifter_suggestions', JSON.stringify(next));
+        } catch (e) {}
+      };
 
       const handleSubmitSuggestion = () => {
         const text = suggestion.trim();
         if (!text) return;
-        try {
-          const existing = JSON.parse(localStorage.getItem('gifter_suggestions') || '[]');
-          existing.unshift({
-            id: 'sug_' + Date.now(),
-            text,
-            author: activeUser?.name || email || 'Anonymous',
-            createdAt: new Date().toISOString()
-          });
-          localStorage.setItem('gifter_suggestions', JSON.stringify(existing));
-        } catch (e) {}
+        const newItem = {
+          id: 'sug_' + Date.now(),
+          text,
+          author: activeUser?.name || email || 'Anonymous',
+          likes: 0,
+          likedBy: [],
+          createdAt: new Date().toISOString()
+        };
+        persistSuggestions([newItem, ...suggestions]);
         setSuggestion('');
         setSent(true);
         setTimeout(() => setSent(false), 3000);
       };
 
+      const handleToggleLike = (id) => {
+        const voterId = activeUser?.id || email || 'anon';
+        const next = suggestions.map((item) => {
+          if (item.id !== id) return item;
+          const likedBy = Array.isArray(item.likedBy) ? item.likedBy : [];
+          const hasLiked = likedBy.includes(voterId);
+          const nextLikedBy = hasLiked
+            ? likedBy.filter((u) => u !== voterId)
+            : [...likedBy, voterId];
+          return {
+            ...item,
+            likedBy: nextLikedBy,
+            likes: nextLikedBy.length
+          };
+        });
+        persistSuggestions(next);
+      };
+
+      const handleDeleteSuggestion = (id) => {
+        persistSuggestions(suggestions.filter((item) => item.id !== id));
+      };
+
+      const sortedSuggestions = [...suggestions].sort(
+        (a, b) => (b.likes || 0) - (a.likes || 0)
+      );
+
+      const currentVoterId = activeUser?.id || email || 'anon';
+
       return (
-        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+        <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <Icon name="MessageSquare" className="w-4 h-4 text-indigo-600" />
-              Suggestion Box
+              Suggestion Box ({suggestions.length})
             </label>
             {sent && <span className="text-[11px] font-bold text-emerald-600">Thanks! Saved</span>}
           </div>
-          <textarea
-            rows={2}
-            value={suggestion}
-            onChange={(e) => setSuggestion(e.target.value)}
-            placeholder="Share an idea or feature request for gifter..."
-            className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={handleSubmitSuggestion}
-            disabled={!suggestion.trim()}
-            className="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-40"
-          >
-            Send Suggestion
-          </button>
+          <div className="space-y-2">
+            <textarea
+              rows={2}
+              value={suggestion}
+              onChange={(e) => setSuggestion(e.target.value)}
+              placeholder="Share an idea or feature request for gifter..."
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={handleSubmitSuggestion}
+              disabled={!suggestion.trim()}
+              className="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-bold disabled:opacity-40"
+            >
+              Send Suggestion
+            </button>
+          </div>
+
+          {sortedSuggestions.length > 0 && (
+            <div className="pt-2 border-t border-slate-200 space-y-2 max-h-48 overflow-y-auto">
+              {sortedSuggestions.map((item) => {
+                const isLiked = (item.likedBy || []).includes(currentVoterId);
+                return (
+                  <div
+                    key={item.id}
+                    className="p-2.5 rounded-xl bg-white border border-slate-200 flex items-start justify-between gap-2"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs text-slate-800 break-words">{item.text}</p>
+                      <p className="text-[10px] text-slate-500 mt-0.5">by {item.author}</p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleLike(item.id)}
+                        className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                          isLiked
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                        }`}
+                        aria-label="Like suggestion"
+                      >
+                        <Icon name="ThumbsUp" className="w-3 h-3" />
+                        {item.likes || 0}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSuggestion(item.id)}
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                        aria-label="Delete suggestion"
+                      >
+                        <Icon name="Trash2" className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       );
     }
