@@ -356,6 +356,7 @@
 
       const filteredPeople = useMemo(() => {
         return people.filter((p) => {
+          if (p.id === activeUser.id) return false;
           if (selectedGroupFilter !== 'all' && !(p.groupIds || []).includes(selectedGroupFilter)) {
             return false;
           }
@@ -364,8 +365,7 @@
           }
           return true;
         });
-      }, [people, selectedGroupFilter, searchQuery]);
-
+      }, [people, selectedGroupFilter, searchQuery, activeUser.id]);
       const renderItemCard = (item, { forceHideClaim = false } = {}) => {
         const isRecipient = isRecipientOf(item, activeUser.id);
         const hideClaimDetails = forceHideClaim || isRecipient;
