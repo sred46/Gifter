@@ -214,7 +214,7 @@
           ]);
 
           let profiles = (profRes.data || []).map(mapProfileFromDb);
-          const dbGroups = (grpRes.data || []).length ? grpRes.data : INITIAL_GROUPS;
+          const dbGroups = (grpRes.data && grpRes.data.length > 0) ? grpRes.data : INITIAL_GROUPS;
           const dbItems = (itemRes.data || []).map(mapItemFromDb);
           const dbRequests = (reqRes.data || []).map((r) => ({
             id: r.id,
@@ -232,14 +232,14 @@
             createdAt: n.created_at
           }));
 
-          // Ensure signed-in user has a profile row in Supabase
+          // Ensure signed-in user exists in public.profiles
           if (!profiles.some((p) => p.id === currentUser.id)) {
             const emailName = currentUser.email ? currentUser.email.split('@')[0] : 'Me';
             const newProf = {
               id: currentUser.id,
               name: emailName,
               email: currentUser.email || '',
-              color_idx: profiles.length % AVATAR_COLORS.length,
+              color_idx: 4,
               avatar_url: '',
               privacy_mode: 'open',
               group_ids: dbGroups.map((g) => g.id),
@@ -263,24 +263,69 @@
       };
 
       useEffect(() => {
-        if (!session?.user) return;
-        fetchAllFromSupabase(session.user);
+      const handleSaveProfile = async ({ name, colorIdx, avatarUrl, privacyMode }) => {
+        const cleanName = name.trim();
+        if (!cleanName) return;
+        const myId = activeUser.id;
+        const discoverable = privacyMode !== 'hidden';
+        const requirePermission = privacyMode === 'approval';
+        const myExisting = people.find((p) => p.id === myId);
+        const nextGroupIds = myExisting?.groupIds || groups.map((g) => g.id);
+        const nextConnectedIds = myExisting?.connectedIds || [];
 
-        // Real-time live sync across multiple active users
-        const channel = supabaseClient
-          .channel('gifter-live-sync')
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => fetchAllFromSupabase(session.user))
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'groups' }, () => fetchAllFromSupabase(session.user))
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, () => fetchAllFromSupabase(session.user))
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'pending_requests' }, () => fetchAllFromSupabase(session.user))
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => fetchAllFromSupabase(session.user))
-          .subscribe();
+        const { error } = await supabaseClient.from('profiles').upsert({
+          id: myId,
+          name: cleanName,
+          email: session?.user?.email || '',
+          color_idx: colorIdx,
+          avatar_url: avatarUrl || '',
+          privacy_mode: privacyMode || 'open',
+          group_ids: nextGroupIds,
+          connected_ids: nextConnectedIds,
+          updated_at: new Date().toISOString()
+        });
 
-        const interval = setInterval(() => fetchAllFromSupabase(session.user), 15000);
-        return () => {
-          clearInterval(interval);
-          supabaseClient.removeChannel(channel);
-        };
+        if (error) {
+          console.error('Profile save error:', error);
+          showToast('Could not save profile: ' + error.message);
+          return;
+        }
+
+        setData((prev) => {
+          const exists = prev.people.some((p) => p.id === myId);
+          const nextPeople = exists
+            ? prev.people.map((p) =>
+                p.id === myId
+                  ? {
+                      ...p,
+                      name: cleanName,
+                      colorIdx,
+                      avatarUrl,
+                      privacyMode: privacyMode || 'open',
+                      discoverable,
+                      requirePermission
+                    }
+                  : p
+              )
+            : [
+                {
+                  id: myId,
+                  name: cleanName,
+                  colorIdx,
+                  avatarUrl,
+                  privacyMode: privacyMode || 'open',
+                  discoverable,
+                  requirePermission,
+                  groupIds: nextGroupIds,
+                  connectedIds: nextConnectedIds
+                },
+                ...prev.people
+              ];
+          return { ...prev, people: nextPeople, activeUserId: myId };
+        });
+        setShowAccountModal(false);
+        showToast('Profile saved!');
+      };
       }, [session?.user?.id]);
 
       const { groups, people, items, activeUserId } = data;
