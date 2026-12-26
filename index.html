@@ -167,6 +167,108 @@
         return () => subscription.unsubscribe();
       }, []);
 
+      // --- Supabase Live Sync Helpers ---
+      const mapProfileFromDb = (row) => ({
+        id: row.id,
+        name: row.name,
+        email: row.email || '',
+        colorIdx: row.color_idx ?? 4,
+        avatarUrl: row.avatar_url || '',
+        privacyMode: row.privacy_mode || 'open',
+        discoverable: (row.privacy_mode || 'open') !== 'hidden',
+        requirePermission: row.privacy_mode === 'approval',
+        groupIds: Array.isArray(row.group_ids) ? row.group_ids : ['grp_family', 'grp_friends'],
+        connectedIds: Array.isArray(row.connected_ids) ? row.connected_ids : []
+      });
+
+      const mapItemFromDb = (row) => ({
+        id: row.id,
+        name: row.name,
+        link: row.link || '',
+        quantity: row.quantity || 1,
+        price: row.price || '',
+        priority: row.priority || 'Medium',
+        occasion: row.occasion || 'Any',
+        notes: row.notes || '',
+        recipientIds: Array.isArray(row.recipient_ids) ? row.recipient_ids : [],
+        groupIds: Array.isArray(row.group_ids) ? row.group_ids : ['grp_family'],
+        isJoint: !!row.is_joint,
+        isHiddenIdea: !!row.is_hidden_idea,
+        status: row.status || 'Available',
+        claimedBy: row.claimed_by || '',
+        claimedByPersonId: row.claimed_by_person_id || null,
+        claimedGroupId: row.claimed_group_id || null,
+        eventYear: row.event_year || 'Christmas 2026',
+        buyerNotes: row.buyer_notes || ''
+      });
+
+      const fetchAllFromSupabase = async (currentUser) => {
+        if (!currentUser) return;
+        try {
+          const [profRes, grpRes, itemRes, reqRes, notifRes] = await Promise.all([
+            supabaseClient.from('profiles').select('*'),
+            supabaseClient.from('groups').select('*'),
+            supabaseClient.from('items').select('*').order('created_at', { ascending: false }),
+            supabaseClient.from('pending_requests').select('*'),
+            supabaseClient.from('notifications').select('*').order('created_at', { ascending: false })
+          ]);
+
+          let profiles = (profRes.data || []).map(mapProfileFromDb);
+          const dbGroups = (grpRes.data || []).length ? grpRes.data : INITIAL_GROUPS;
+          const dbItems = (itemRes.data || []).map(mapItemFromDb);
+          const dbRequests = (reqRes.data || []).map((r) => ({
+            id: r.id,
+            fromId: r.from_id,
+            toId: r.to_id,
+            createdAt: r.created_at
+          }));
+          const dbNotifs = (notifRes.data || []).map((n) => ({
+            id: n.id,
+            type: n.type,
+            fromId: n.from_id,
+            toId: n.to_id,
+            requestId: n.request_id,
+            read: !!n.read,
+            createdAt: n.created_at
+          }));
+
+          // Ensure signed-in user has a profile row in Supabase
+          if (!profiles.some((p) => p.id === currentUser.id)) {
+            const emailName = currentUser.email ? currentUser.email.split('@')[0] : 'Me';
+            const newProf = {
+              id: currentUser.id,
+              name: emailName,
+              email: currentUser.email || '',
+              color_idx: profiles.length % AVATAR_COLORS.length,
+              avatar_url: '',
+              privacy_mode: 'open',
+              group_ids: dbGroups.map((g) => g.id),
+              connected_ids: []
+            };
+            await supabaseClient.from('profiles').upsert(newProf);
+            profiles = [mapProfileFromDb(newProf), ...profiles];
+          }
+
+          setData({
+            groups: dbGroups,
+            people: profiles,
+            items: dbItems,
+            pendingRequests: dbRequests,
+            notifications: dbNotifs,
+            activeUserId: currentUser.id
+          });
+        } catch (err) {
+          console.error('Supabase sync error:', err);
+        }
+      };
+
+      useEffect(() => {
+        if (!session?.user) return;
+        fetchAllFromSupabase(session.user);
+        const interval = setInterval(() => fetchAllFromSupabase(session.user), 15000);
+        return () => clearInterval(interval);
+      }, [session?.user?.id]);
+
       const { groups, people, items, activeUserId } = data;
       const [activeTab, setActiveTab] = useState('mylist');
       const [selectedGroupFilter, setSelectedGroupFilter] = useState('all');
@@ -222,6 +324,24 @@
         const myId = activeUser.id;
         const discoverable = privacyMode !== 'hidden';
         const requirePermission = privacyMode === 'approval';
+        const myExisting = people.find((p) => p.id === myId);
+        const nextGroupIds = myExisting?.groupIds || groups.map((g) => g.id);
+        const nextConnectedIds = myExisting?.connectedIds || [];
+
+        supabaseClient.from('profiles').upsert({
+          id: myId,
+          name: cleanName,
+          email: session?.user?.email || '',
+          color_idx: colorIdx,
+          avatar_url: avatarUrl || '',
+          privacy_mode: privacyMode || 'open',
+          group_ids: nextGroupIds,
+          connected_ids: nextConnectedIds,
+          updated_at: new Date().toISOString()
+        }).then(({ error }) => {
+          if (error) console.error('Profile save error:', error);
+        });
+
         setData((prev) => {
           const exists = prev.people.some((p) => p.id === myId);
           const nextPeople = exists
@@ -247,8 +367,8 @@
                   privacyMode: privacyMode || 'open',
                   discoverable,
                   requirePermission,
-                  groupIds: prev.groups.map((g) => g.id),
-                  connectedIds: []
+                  groupIds: nextGroupIds,
+                  connectedIds: nextConnectedIds
                 },
                 ...prev.people
               ];
@@ -264,17 +384,22 @@
         const mode = targetPerson.privacyMode || (targetPerson.discoverable === false ? 'hidden' : targetPerson.requirePermission ? 'approval' : 'open');
 
         if (mode === 'approval') {
+          const reqId = 'req_' + Date.now();
+          const notifId = 'notif_' + Date.now();
+          supabaseClient.from('pending_requests').insert({ id: reqId, from_id: myId, to_id: targetPerson.id });
+          supabaseClient.from('notifications').insert({ id: notifId, type: 'request', from_id: myId, to_id: targetPerson.id, request_id: reqId, read: false });
+
           setData((prev) => {
             const requests = prev.pendingRequests || [];
             const already = requests.some((r) => r.fromId === myId && r.toId === targetPerson.id);
             if (already) return prev;
-            const newReq = { id: 'req_' + Date.now(), fromId: myId, toId: targetPerson.id, createdAt: Date.now() };
+            const newReq = { id: reqId, fromId: myId, toId: targetPerson.id, createdAt: Date.now() };
             const newNotif = {
-              id: 'notif_' + Date.now(),
+              id: notifId,
               type: 'request',
               fromId: myId,
               toId: targetPerson.id,
-              requestId: newReq.id,
+              requestId: reqId,
               read: false,
               createdAt: Date.now()
             };
@@ -289,9 +414,17 @@
         }
 
         // Instant add + send "added you" notification to target user
+        const myProf = people.find((p) => p.id === myId);
+        const currentConns = Array.isArray(myProf?.connectedIds) ? myProf.connectedIds : [];
+        const updatedConns = currentConns.includes(targetPerson.id) ? currentConns : [...currentConns, targetPerson.id];
+        const notifId = 'notif_' + Date.now();
+
+        supabaseClient.from('profiles').update({ connected_ids: updatedConns }).eq('id', myId);
+        supabaseClient.from('notifications').insert({ id: notifId, type: 'added', from_id: myId, to_id: targetPerson.id, read: false });
+
         setData((prev) => {
           const newNotif = {
-            id: 'notif_' + Date.now(),
+            id: notifId,
             type: 'added',
             fromId: myId,
             toId: targetPerson.id,
@@ -300,11 +433,7 @@
           };
           return {
             ...prev,
-            people: prev.people.map((p) => {
-              if (p.id !== myId) return p;
-              const current = Array.isArray(p.connectedIds) ? p.connectedIds : [];
-              return current.includes(targetPerson.id) ? p : { ...p, connectedIds: [...current, targetPerson.id] };
-            }),
+            people: prev.people.map((p) => (p.id === myId ? { ...p, connectedIds: updatedConns } : p)),
             notifications: [newNotif, ...(prev.notifications || [])]
           };
         });
@@ -314,15 +443,18 @@
 
       const handleAcceptRequest = (req) => {
         const requester = getPerson(req.fromId);
+        const currentConns = Array.isArray(requester?.connectedIds) ? requester.connectedIds : [];
+        const updatedConns = currentConns.includes(req.toId) ? currentConns : [...currentConns, req.toId];
+
+        supabaseClient.from('pending_requests').delete().eq('id', req.id);
+        supabaseClient.from('notifications').delete().eq('request_id', req.id);
+        supabaseClient.from('profiles').update({ connected_ids: updatedConns }).eq('id', req.fromId);
+
         setData((prev) => ({
           ...prev,
           pendingRequests: (prev.pendingRequests || []).filter((r) => r.id !== req.id),
           notifications: (prev.notifications || []).filter((n) => n.requestId !== req.id),
-          people: prev.people.map((p) => {
-            if (p.id !== req.fromId) return p;
-            const current = Array.isArray(p.connectedIds) ? p.connectedIds : [];
-            return current.includes(req.toId) ? p : { ...p, connectedIds: [...current, req.toId] };
-          })
+          people: prev.people.map((p) => (p.id === req.fromId ? { ...p, connectedIds: updatedConns } : p))
         }));
         if (requester) {
           showToast(`Approved ${requester.name}!`);
@@ -331,6 +463,8 @@
       };
 
       const handleDeclineRequest = (reqId) => {
+        supabaseClient.from('pending_requests').delete().eq('id', reqId);
+        supabaseClient.from('notifications').delete().eq('request_id', reqId);
         setData((prev) => ({
           ...prev,
           pendingRequests: (prev.pendingRequests || []).filter((r) => r.id !== reqId),
@@ -340,6 +474,7 @@
       };
 
       const handleDismissNotification = (notifId) => {
+        supabaseClient.from('notifications').delete().eq('id', notifId);
         setData((prev) => ({
           ...prev,
           notifications: (prev.notifications || []).filter((n) => n.id !== notifId)
@@ -347,6 +482,7 @@
       };
 
       const handleMarkAllNotificationsRead = () => {
+        supabaseClient.from('notifications').update({ read: true }).eq('to_id', activeUser.id);
         setData((prev) => ({
           ...prev,
           notifications: (prev.notifications || []).map((n) =>
@@ -588,13 +724,37 @@
       };
 
       const handleSaveItem = (formData) => {
+        const itemId = formData.id || ('it_' + Date.now());
+        const existingItem = formData.id ? items.find((i) => i.id === formData.id) : null;
+        const dbRow = {
+          id: itemId,
+          name: formData.name,
+          link: formData.link || '',
+          quantity: formData.quantity || 1,
+          price: formData.price || '',
+          priority: formData.priority || 'Medium',
+          occasion: formData.occasion || 'Any',
+          notes: formData.notes || '',
+          recipient_ids: formData.recipientIds || [],
+          group_ids: formData.groupIds || ['grp_family'],
+          is_joint: !!formData.isJoint,
+          is_hidden_idea: !!formData.isHiddenIdea,
+          status: existingItem?.status || 'Available',
+          claimed_by: existingItem?.claimedBy || '',
+          claimed_by_person_id: existingItem?.claimedByPersonId || null,
+          claimed_group_id: existingItem?.claimedGroupId || null,
+          event_year: existingItem?.eventYear || 'Christmas 2026',
+          buyer_notes: existingItem?.buyerNotes || ''
+        };
+        supabaseClient.from('items').upsert(dbRow);
+
         setData((prev) => {
           if (formData.id) {
             return { ...prev, items: prev.items.map((it) => (it.id === formData.id ? { ...it, ...formData } : it)) };
           }
           const newItem = {
             ...formData,
-            id: 'it_' + Date.now(),
+            id: itemId,
             status: 'Available',
             claimedBy: '',
             claimedByPersonId: null,
@@ -609,11 +769,29 @@
       };
 
       const handleDeleteItem = (itemId) => {
+        supabaseClient.from('items').delete().eq('id', itemId);
         setData((prev) => ({ ...prev, items: prev.items.filter((it) => it.id !== itemId) }));
         showToast('Item removed');
       };
 
       const handleSaveClaim = (itemId, claimUpdate) => {
+        if (claimUpdate.status === 'Available') {
+          supabaseClient.from('items').update({
+            status: 'Available',
+            claimed_by: '',
+            claimed_by_person_id: null,
+            claimed_group_id: null,
+            buyer_notes: ''
+          }).eq('id', itemId);
+        } else {
+          supabaseClient.from('items').update({
+            status: claimUpdate.status,
+            claimed_by: claimUpdate.claimedBy,
+            claimed_by_person_id: claimUpdate.claimedByPersonId,
+            buyer_notes: claimUpdate.buyerNotes || ''
+          }).eq('id', itemId);
+        }
+
         setData((prev) => ({
           ...prev,
           items: prev.items.map((it) => {
@@ -630,36 +808,51 @@
 
       const handleAddGroup = (name) => {
         if (!name.trim()) return;
-        setData((prev) => ({ ...prev, groups: [...prev.groups, { id: 'grp_' + Date.now(), name: name.trim(), color: 'slate' }] }));
+        const newGrp = { id: 'grp_' + Date.now(), name: name.trim(), color: 'slate' };
+        supabaseClient.from('groups').insert(newGrp);
+        setData((prev) => ({ ...prev, groups: [...prev.groups, newGrp] }));
         showToast(`Created "${name.trim()}"`);
       };
 
       const handleAddPerson = (name, groupIds) => {
         if (!name.trim()) return;
+        const gids = groupIds.length ? groupIds : [groups[0]?.id].filter(Boolean);
         const newPerson = {
           id: 'p_' + Date.now(),
           name: name.trim(),
-          groupIds: groupIds.length ? groupIds : [groups[0]?.id].filter(Boolean),
-          colorIdx: people.length % AVATAR_COLORS.length
+          groupIds: gids,
+          colorIdx: people.length % AVATAR_COLORS.length,
+          connectedIds: []
         };
+        supabaseClient.from('profiles').insert({
+          id: newPerson.id,
+          name: newPerson.name,
+          color_idx: newPerson.colorIdx,
+          privacy_mode: 'open',
+          group_ids: gids,
+          connected_ids: []
+        });
         setData((prev) => ({ ...prev, people: [...prev.people, newPerson] }));
         showToast(`Added ${newPerson.name}`);
       };
 
       const handleTogglePersonGroup = (personId, groupId) => {
+        const target = people.find((p) => p.id === personId);
+        if (!target) return;
+        const exists = target.groupIds.includes(groupId);
+        const nextGroups = exists ? target.groupIds.filter((g) => g !== groupId) : [...target.groupIds, groupId];
+        supabaseClient.from('profiles').update({ group_ids: nextGroups }).eq('id', personId);
         setData((prev) => ({
           ...prev,
-          people: prev.people.map((p) => {
-            if (p.id !== personId) return p;
-            const exists = p.groupIds.includes(groupId);
-            return { ...p, groupIds: exists ? p.groupIds.filter((g) => g !== groupId) : [...p.groupIds, groupId] };
-          })
+          people: prev.people.map((p) => (p.id === personId ? { ...p, groupIds: nextGroups } : p))
         }));
       };
 
       const handleRemovePerson = (personId) => {
         if (personId === activeUser.id) return;
         const target = getPerson(personId);
+        supabaseClient.from('profiles').delete().eq('id', personId);
+        supabaseClient.from('pending_requests').delete().or(`from_id.eq.${personId},to_id.eq.${personId}`);
         setData((prev) => ({
           ...prev,
           people: prev.people
@@ -894,8 +1087,21 @@
                       return (
                         <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden max-h-64 overflow-y-auto">
                           {matches.length === 0 ? (
-                            <div className="p-3.5 text-center text-xs text-slate-500">
-                              No discoverable users found for "<strong>{searchQuery.trim()}</strong>"
+                            <div className="p-3.5 space-y-2.5 text-center">
+                              <p className="text-xs text-slate-500">
+                                No discoverable users found for "<strong>{searchQuery.trim()}</strong>".
+                              </p>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  handleAddPerson(searchQuery.trim(), [groups[0]?.id].filter(Boolean));
+                                  setSearchQuery('');
+                                }}
+                                className={`w-full py-2 px-3 rounded-xl ${accentBg} text-white text-xs font-bold inline-flex items-center justify-center gap-1.5`}
+                              >
+                                <Icon name="UserPlus" className="w-3.5 h-3.5" />
+                                Add "{searchQuery.trim()}"
+                              </button>
                             </div>
                           ) : (
                             matches.map((person) => {
