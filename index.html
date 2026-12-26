@@ -625,99 +625,111 @@
             <ItemModal
               modal={itemModal}
               groups={groups}
+              items={items}
               activeUser={activeUser}
               onClose={() => setItemModal(null)}
               onSave={handleSaveItem}
             />
           )}
+    function ItemModal({ modal, groups, items, activeUser, onClose, onSave }) {
+      const existing = modal.item;
+      const PRESET_OCCASIONS = ['Any', 'Christmas', 'Birthday'];
+      const initialOccasion = existing?.occasion || 'Any';
+      const isInitialCustom = !PRESET_OCCASIONS.includes(initialOccasion);
+      const [name, setName] = useState(existing?.name || '');
+      const [link, setLink] = useState(existing?.link || '');
+      const [quantity, setQuantity] = useState(existing?.quantity || 1);
+      const [price, setPrice] = useState(existing?.price || '');
+      const [priority, setPriority] = useState(existing?.priority || 'Medium');
+      const [occasion, setOccasion] = useState(isInitialCustom ? 'Other' : initialOccasion);
+      const [customOccasion, setCustomOccasion] = useState(isInitialCustom ? initialOccasion : '');
+      const [notes, setNotes] = useState(existing?.notes || '');
+      const [duplicateMatch, setDuplicateMatch] = useState(null);
+      const recipientIds = existing?.recipientIds || modal.defaultRecipientIds || [activeUser.id];
 
-          {claimModal && (
-            <ClaimModal
-              item={claimModal}
-              activeUser={activeUser}
-              onClose={() => setClaimModal(null)}
-              onSave={handleSaveClaim}
-            />
-          )}
-        </div>
-      );
-    }
-
-    function AccountModal({ activeUser, email, onClose, onSave, onSignOut }) {
-      const [name, setName] = useState(activeUser?.name || '');
-      const [colorIdx, setColorIdx] = useState(activeUser?.colorIdx || 0);
-      const [avatarUrl, setAvatarUrl] = useState(activeUser?.avatarUrl || '');
-      const [photoError, setPhotoError] = useState('');
-
-      const handlePhotoChange = (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        setPhotoError('');
-        if (!file.type.startsWith('image/')) {
-          setPhotoError('Please pick an image file.');
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            const max = 256;
-            const scale = Math.min(max / img.width, max / img.height, 1);
-            canvas.width = Math.round(img.width * scale);
-            canvas.height = Math.round(img.height * scale);
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            setAvatarUrl(canvas.toDataURL('image/jpeg', 0.8));
-          };
-          img.src = ev.target.result;
-        };
-        reader.readAsDataURL(file);
+      const submitItem = () => {
+        const finalOccasion = occasion === 'Other' ? (customOccasion.trim() || 'Any') : occasion;
+        onSave({
+          id: existing?.id,
+          name: name.trim(),
+          link: link.trim(),
+          quantity: Number(quantity) || 1,
+          price: price.trim(),
+          priority,
+          occasion: finalOccasion,
+          notes: notes.trim(),
+          recipientIds,
+          groupIds: existing?.groupIds || [groups[0]?.id].filter(Boolean),
+          isJoint: recipientIds.length >= 2
+        });
       };
 
       const handleSubmit = (e) => {
         e.preventDefault();
-        if (!name.trim()) return;
-        onSave({ name, colorIdx, avatarUrl });
+        const trimmedName = name.trim();
+        if (!trimmedName) return;
+
+        // Check for duplicate item name on the same recipient's wish list
+        const foundDup = (items || []).find((it) => {
+          if (existing && it.id === existing.id) return false;
+          const sameName = it.name.trim().toLowerCase() === trimmedName.toLowerCase();
+          const sameRecipient = it.recipientIds.some((rid) => recipientIds.includes(rid));
+          return sameName && sameRecipient;
+        });
+
+        if (foundDup && !duplicateMatch) {
+          setDuplicateMatch(foundDup);
+          return;
+        }
+
+        submitItem();
       };
 
       return (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <form onSubmit={handleSubmit} className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+          <form onSubmit={handleSubmit} className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl max-h-[90vh] overflow-y-auto space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-extrabold text-slate-900">Edit Profile</h2>
+              <h2 className="text-lg font-extrabold text-slate-900">{existing ? 'Edit Item' : 'Add Wish List Item'}</h2>
               <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 text-slate-600"><Icon name="X" className="w-4 h-4" /></button>
             </div>
-
-            <div className="flex flex-col items-center gap-3 pt-1">
-              <Avatar person={{ name: name || '?', colorIdx, avatarUrl }} size="lg" />
-              <div className="flex items-center gap-2">
-                <label className="cursor-pointer px-3 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold border border-indigo-200">
-                  {avatarUrl ? 'Change Photo' : 'Upload Photo'}
-                  <input type="file" accept="image/*" onChange={handlePhotoChange} className="hidden" />
-                </label>
-                {avatarUrl && (
+            {duplicateMatch && (
+              <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2">
+                <p className="text-xs font-bold text-amber-900">
+                  "{duplicateMatch.name}" is already on this wish list.
+                </p>
+                <p className="text-[11px] text-amber-800">
+                  Did you mean to add it again?
+                </p>
+                <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => setAvatarUrl('')}
-                    className="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold"
+                    onClick={() => setDuplicateMatch(null)}
+                    className="flex-1 py-2 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-bold"
                   >
-                    Remove
+                    No, Go Back
                   </button>
-                )}
+                  <button
+                    type="button"
+                    onClick={submitItem}
+                    className="flex-1 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold"
+                  >
+                    Yes, Add Anyway
+                  </button>
+                </div>
               </div>
-              {photoError && <p className="text-xs text-rose-600 font-semibold">{photoError}</p>}
-            </div>
-
+            )}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Display Name</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Item Name *</label>
               <input
                 type="text"
                 required
                 value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (duplicateMatch) setDuplicateMatch(null);
+                }}
+                placeholder="e.g., Cast Iron Dutch Oven"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
 
@@ -822,7 +834,7 @@
                   <option value="Any">Any</option>
                   <option value="Christmas">Christmas</option>
                   <option value="Birthday">Birthday</option>
-                  <option value="Other">Other (type in)</option>
+                  <option value="Other">Other</option>
                 </select>
               </div>
             </div>
