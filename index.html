@@ -75,6 +75,11 @@
     const SUPABASE_ANON_KEY = 'sb_publishable_6ozbR7JJoug1R7ZB5zZmJw_GJtKzYfs';
     const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    const INITIAL_GROUPS = [
+      { id: 'grp_family', name: 'Family', color: 'indigo' },
+      { id: 'grp_friends', name: 'Friends', color: 'emerald' }
+    ];
+
     const STATUS_OPTIONS = ['Available', 'Claimed', 'Ordered', 'Delivered', 'Wrapped'];
 
     const STATUS_STYLES = {
@@ -96,10 +101,14 @@
       'bg-indigo-500', 'bg-violet-500', 'bg-fuchsia-500', 'bg-teal-500', 'bg-orange-500'
     ];
 
-    // --- Clean Empty Start (No Test People) ---
-    const INITIAL_GROUPS = [
-      { id: 'grp_family', name: 'Family', color: 'indigo' },
-      { id: 'grp_friends', name: 'Friends', color: 'emerald' }
+    const AVATAR_TEXT_COLORS = [
+      'text-rose-600', 'text-amber-600', 'text-emerald-600', 'text-sky-600',
+      'text-indigo-600', 'text-violet-600', 'text-fuchsia-600', 'text-teal-600', 'text-orange-600'
+    ];
+
+    const AVATAR_BORDER_COLORS = [
+      'border-rose-200', 'border-amber-200', 'border-emerald-200', 'border-sky-200',
+      'border-indigo-200', 'border-violet-200', 'border-fuchsia-200', 'border-teal-200', 'border-orange-200'
     ];
 
     function Avatar({ person, size = 'md' }) {
@@ -177,6 +186,9 @@
         setTimeout(() => setToast(null), 2600);
       };
 
+      const isRecipientOf = (item, userId) => item.recipientIds.includes(userId);
+      const getPerson = (pid) => people.find((p) => p.id === pid);
+
       const activeUser = useMemo(() => {
         const found = people.find((p) => p.id === activeUserId) || people[0];
         if (found) return found;
@@ -189,10 +201,10 @@
         };
       }, [people, activeUserId, session, groups]);
 
-      const getGroupName = (gid) => groups.find((g) => g.id === gid)?.name || 'Unknown';
-      const getPerson = (pid) => people.find((p) => p.id === pid);
-      const isRecipientOf = (item, userId) => item.recipientIds.includes(userId);
-
+      const accentIdx = (activeUser?.colorIdx || 0) % AVATAR_COLORS.length;
+      const accentBg = AVATAR_COLORS[accentIdx];
+      const accentText = AVATAR_TEXT_COLORS[accentIdx];
+      const accentBorder = AVATAR_BORDER_COLORS[accentIdx];
       const handleSendMagicLink = async (e) => {
         e.preventDefault();
         if (!authEmail.trim()) return;
@@ -477,10 +489,10 @@
                     <button onClick={() => setShowAccountModal(true)} className="inline-flex items-center bg-white border border-slate-200 p-1 rounded-xl shadow-sm" aria-label="Account">
                       <Avatar person={activeUser} size="sm" />
                     </button>
-                    <button onClick={() => setShowInviteModal(true)} className="inline-flex items-center gap-1 bg-white text-indigo-600 border border-indigo-200 text-xs font-bold px-3 py-2 rounded-xl shadow-sm">
+                    <button onClick={() => setShowInviteModal(true)} className={`inline-flex items-center gap-1 bg-white ${accentText} border ${accentBorder} text-xs font-bold px-3 py-2 rounded-xl shadow-sm`}>
                       <Icon name="Share2" className="w-3.5 h-3.5" /> Invite
                     </button>
-                    <button onClick={() => setItemModal({ mode: 'add', defaultRecipientIds: [activeUser.id] })} className="inline-flex items-center gap-1 bg-indigo-600 text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm">
+                    <button onClick={() => setItemModal({ mode: 'add', defaultRecipientIds: [activeUser.id] })} className={`inline-flex items-center gap-1 ${accentBg} text-white text-xs font-bold px-3 py-2 rounded-xl shadow-sm`}>
                       <Icon name="Plus" className="w-4 h-4" /> Add
                     </button>
                   </div>
@@ -606,7 +618,7 @@
                   <button
                     key={tab.id}
                     onClick={() => { setActiveTab(tab.id); if (tab.id !== 'family') setSelectedPersonId(null); }}
-                    className={`flex flex-col items-center justify-center gap-1 ${active ? 'text-indigo-600' : 'text-slate-400'}`}
+                    className={`flex flex-col items-center justify-center gap-1 ${active ? accentText : 'text-slate-400'}`}
                   >
                     <Icon name={tab.icon} className="w-5 h-5" />
                     <span className="text-[10px] font-bold">{tab.label}</span>
@@ -718,6 +730,8 @@
         onSave({ name: name.trim(), colorIdx, avatarUrl });
       };
 
+      const profileAccentBg = AVATAR_COLORS[colorIdx % AVATAR_COLORS.length];
+
       return (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
           <form onSubmit={handleSubmit} className="bg-white w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4">
@@ -769,7 +783,7 @@
               <button
                 type="button"
                 onClick={onToggleDarkMode}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${darkMode ? 'bg-indigo-600 text-white' : 'bg-slate-200 text-slate-700'}`}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${darkMode ? `${profileAccentBg} text-white` : 'bg-slate-200 text-slate-700'}`}
               >
                 {darkMode ? 'On' : 'Off'}
               </button>
@@ -777,7 +791,7 @@
 
             {email && <p className="text-xs text-slate-500 text-center">Signed in as <strong>{email}</strong></p>}
 
-            <button type="submit" className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm">
+            <button type="submit" className={`w-full py-3 rounded-2xl ${profileAccentBg} text-white font-bold text-sm`}>
               Save Profile
             </button>
 
