@@ -468,6 +468,17 @@
         showToast(`Created "${name.trim()}"`);
       };
 
+      const handleTogglePersonGroup = async (person, groupId) => {
+        if (!person) return;
+        const current = Array.isArray(person.groupIds) ? person.groupIds : [];
+        const exists = current.includes(groupId);
+        const nextGroups = exists ? current.filter((g) => g !== groupId) : [...current, groupId];
+        const { error } = await supabaseClient.from('profiles').update({ group_ids: nextGroups }).eq('id', person.id);
+        if (error) { showToast(error.message || 'Could not update group.'); return; }
+        await fetchAllFromSupabase(session.user);
+        showToast(exists ? `Removed ${person.name} from ${getGroupName(groupId)}` : `Added ${person.name} to ${getGroupName(groupId)}`);
+      };
+
       const handleSignIn = async (e) => {
         e.preventDefault();
         setAuthError('');
@@ -494,6 +505,10 @@
       // --- Derived Lists ---
       const myWishItems = useMemo(
         () => items.filter((it) => !it.isJoint && it.recipientIds.includes(activeUserId)),
+        [items, activeUserId]
+      );
+      const mySharedItems = useMemo(
+        () => items.filter((it) => it.isJoint && it.recipientIds.includes(activeUserId)),
         [items, activeUserId]
       );
       const myBuysItems = useMemo(
@@ -662,159 +677,57 @@
                     </div>
                   ))
                 )}
-              </div>
-            )}
 
-            {/* FAMILY / PEOPLE */}
-            {activeTab === 'family' && (
-              selectedPersonId ? (() => {
-                const person = getPerson(selectedPersonId);
-                if (!person) { setSelectedPersonId(null); return null; }
-                const pItems = items.filter((it) => it.recipientIds.includes(person.id));
-                return (
-                  <div className="space-y-3">
-                    <button onClick={() => setSelectedPersonId(null)} className="text-sm font-bold text-indigo-600 dark:text-indigo-400">← Back to People</button>
-                    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-center gap-3">
-                      <Avatar person={person} size="lg" />
-                      <div>
-                        <h2 className="text-lg font-extrabold">{person.name}</h2>
-                        <p className="text-xs text-slate-500 dark:text-slate-400">{pItems.length} items</p>
-                      </div>
-                    </div>
-                    {pItems.length === 0 ? (
-                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                        No items yet.
-                      </div>
-                    ) : pItems.map((it) => {
-                      const st = STATUS_STYLES[it.status] || STATUS_STYLES.Available;
+                {mySharedItems.length > 0 && (
+                  <div className="space-y-2.5 pt-3">
+                    <h3 className="text-xs font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wide">
+                      Shared Gifts ({mySharedItems.length})
+                    </h3>
+                    {mySharedItems.map((item) => {
+                      const others = item.recipientIds
+                        .filter((rid) => rid !== activeUserId)
+                        .map((rid) => getPerson(rid)?.name || 'Member')
+                        .join(' & ');
                       return (
-                        <div key={it.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
+                        <div key={item.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-rose-200/80 dark:border-rose-900/50 p-4 shadow-sm space-y-2">
                           <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-bold">{it.name}</h3>
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${st.badge}`}>{it.status}</span>
-                          </div>
-                          {it.price && <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">{it.price}</p>}
-                          {it.link && <a href={it.link} target="_blank" rel="noopener noreferrer" className="text-xs text-indigo-600 dark:text-indigo-400 font-semibold underline">View Link</a>}
-                          {it.notes && <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 p-2 rounded-xl">{it.notes}</p>}
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
-                            <span className="text-xs text-slate-500 dark:text-slate-400">
-                              {it.status === 'Available' ? 'Not claimed yet' : `Claimed by ${it.claimedBy || 'Someone'}`}
+                            <div>
+                              <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300 mb-1">
+                                Shared with {others}
+                              </span>
+                              <h3 className="font-bold text-slate-900 dark:text-slate-100">{item.name}</h3>
+                            </div>
+                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${PRIORITY_STYLES[item.priority] || PRIORITY_STYLES.Medium}`}>
+                              {item.priority}
                             </span>
-                            <button
-                              onClick={() => setClaimModal(it)}
-                              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold"
-                            >
-                              {it.status === 'Available' ? 'Claim Gift' : 'Update'}
-                            </button>
+                          </div>
+                          <div className="flex flex-wrap gap-3 text-xs text-slate-600 dark:text-slate-400">
+                            {item.price && <span className="font-semibold text-emerald-700 dark:text-emerald-400">{item.price}</span>}
+                            {item.quantity > 1 && <span>Qty: {item.quantity}</span>}
+                            {item.occasion && <span>{item.occasion}</span>}
+                            {item.link && <a href={item.link} target="_blank" rel="noopener noreferrer" className="text-indigo-600 dark:text-indigo-400 font-semibold underline">Link</a>}
+                          </div>
+                          {item.notes && <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800 p-2 rounded-xl">{item.notes}</p>}
+                          <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                            <button onClick={() => setItemModal({ mode: 'edit', item })} className="text-xs font-bold text-indigo-600 dark:text-indigo-400 px-2 py-1">Edit</button>
+                            <button onClick={() => handleDeleteItem(item.id)} className="text-xs font-bold text-rose-600 dark:text-rose-400 px-2 py-1">Delete</button>
                           </div>
                         </div>
                       );
                     })}
                   </div>
-                );
-              })() : (
-                <div className="space-y-4">
-                  {/* Person Finder Search Dropdown */}
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onFocus={() => { setSearchOpen(true); fetchAllFromSupabase(session.user); }}
-                      onChange={(e) => { setSearchQuery(e.target.value); setSearchOpen(true); }}
-                      placeholder="Find someone by name or email..."
-                      className="w-full px-4 py-2.5 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-                    />
-                    {searchOpen && (
-                      <div className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl z-40 max-h-64 overflow-y-auto">
-                        <div className="flex items-center justify-between px-3 py-2 border-b border-slate-100 dark:border-slate-800">
-                          <span className="text-[11px] font-bold text-slate-400 uppercase">People</span>
-                          <button type="button" onClick={() => setSearchOpen(false)} className="text-xs font-bold text-slate-400">Close</button>
-                        </div>
-                        {searchMatches.length === 0 ? (
-                          <p className="p-4 text-xs text-slate-500 dark:text-slate-400 text-center">No matching people found.</p>
-                        ) : (
-                          searchMatches.map((p) => {
-                            const already = (activeUser.connectedIds || []).includes(p.id);
-                            return (
-                              <div key={p.id} className="flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800 last:border-b-0">
-                                <div className="flex items-center gap-2.5 min-w-0">
-                                  <Avatar person={p} size="sm" />
-                                  <div className="min-w-0">
-                                    <p className="text-sm font-bold truncate">{p.name}</p>
-                                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">{p.email}</p>
-                                  </div>
-                                </div>
-                                {already ? (
-                                  <button onClick={() => { setSearchOpen(false); setSelectedPersonId(p.id); }} className="text-xs font-bold text-indigo-600 dark:text-indigo-400 shrink-0">View</button>
-                                ) : (
-                                  <button onClick={() => handleConnectPerson(p)} className="px-3 py-1 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0">Add</button>
-                                )}
-                              </div>
-                            );
-                          })
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Connected People */}
-                  <div className="space-y-2">
-                    <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
-                      Connected ({connectedPeople.length})
-                    </h3>
-                    {connectedPeople.length === 0 ? (
-                      <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center text-xs text-slate-500 dark:text-slate-400">
-                        Use the search bar above or share your Invite link to connect.
-                      </div>
-                    ) : (
-                      connectedPeople.map((p) => (
-                        <button
-                          key={p.id}
-                          onClick={() => setSelectedPersonId(p.id)}
-                          className="w-full bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-3 text-left shadow-sm"
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <Avatar person={p} />
-                            <div className="min-w-0">
-                              <p className="font-bold truncate">{p.name}</p>
-                              <p className="text-xs text-slate-500 dark:text-slate-400">{items.filter((it) => it.recipientIds.includes(p.id)).length} items</p>
-                            </div>
-                          </div>
-                          <span className="text-slate-400 font-bold">›</span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </div>
-              )
-            )}
-
-            {/* MY BUYS */}
-            {activeTab === 'mybuys' && (
-              <div className="space-y-3">
-                <h2 className="text-sm font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wide">My Buys ({myBuysItems.length})</h2>
-                {myBuysItems.length === 0 ? (
-                  <div className="bg-white dark:bg-slate-900 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
-                    Nothing claimed yet.
-                  </div>
-                ) : (
-                  myBuysItems.map((it) => (
-                    <div key={it.id} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-sm space-y-2">
-                      <div className="flex justify-between gap-2">
-                        <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">For: {it.recipientIds.map((rid) => getPerson(rid)?.name || 'Member').join(' & ')}</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold border ${(STATUS_STYLES[it.status] || STATUS_STYLES.Claimed).badge}`}>{it.status}</span>
-                      </div>
-                      <h3 className="font-bold">{it.name}</h3>
-                      <button onClick={() => setClaimModal(it)} className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">Update / Release</button>
-                    </div>
-                  ))
                 )}
               </div>
             )}
 
             {/* GROUPS */}
             {activeTab === 'groups' && (
-              <GroupsTab groups={groups} onAddGroup={handleAddGroup} />
+              <GroupsTab
+                groups={groups}
+                people={people}
+                onAddGroup={handleAddGroup}
+                onTogglePersonGroup={handleTogglePersonGroup}
+              />
             )}
           </main>
 
@@ -938,6 +851,7 @@
           {itemModal && (
             <ItemModal
               modal={itemModal}
+              people={people}
               groups={groups}
               activeUser={activeUser}
               onClose={() => setItemModal(null)}
@@ -958,264 +872,7 @@
       );
     }
 
-    function ProfileModal({ activeUser, email, darkMode, onToggleDarkMode, onClose, onSave, onSignOut }) {
-      const [name, setName] = useState(activeUser?.name || '');
-      const [colorIdx, setColorIdx] = useState(activeUser?.colorIdx ?? 4);
-      const [avatarUrl, setAvatarUrl] = useState(activeUser?.avatarUrl || '');
-      const [privacyMode, setPrivacyMode] = useState(activeUser?.privacyMode || 'open');
-      const [saving, setSaving] = useState(false);
-      const [saveError, setSaveError] = useState('');
-      const fileInputRef = useRef(null);
-
-      // Suggestion Box state (no fake people)
-      const [suggestions, setSuggestions] = useState(() => {
-        try {
-          const saved = localStorage.getItem(SUGGESTIONS_KEY);
-          if (saved) return JSON.parse(saved);
-        } catch {}
-        return [];
-      });
-      const [newSuggestion, setNewSuggestion] = useState('');
-
-      useEffect(() => {
-        try { localStorage.setItem(SUGGESTIONS_KEY, JSON.stringify(suggestions)); } catch {}
-      }, [suggestions]);
-
-      const handlePhotoPick = (e) => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          const img = new Image();
-          img.onload = () => {
-            const canvas = document.createElement('canvas');
-            const max = 200;
-            const scale = Math.min(max / img.width, max / img.height, 1);
-            canvas.width = img.width * scale;
-            canvas.height = img.height * scale;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            setAvatarUrl(canvas.toDataURL('image/jpeg', 0.8));
-          };
-          img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
-      };
-
-      const handleAddSuggestion = () => {
-        if (!newSuggestion.trim()) return;
-        setSuggestions((prev) => [
-          { id: 's_' + Date.now(), text: newSuggestion.trim(), author: name || activeUser?.name || 'Me', votes: 1, votedByMe: true },
-          ...prev
-        ]);
-        setNewSuggestion('');
-      };
-
-      const handleToggleVote = (id) => {
-        setSuggestions((prev) =>
-          prev.map((s) =>
-            s.id === id ? { ...s, votedByMe: !s.votedByMe, votes: s.votedByMe ? Math.max(0, s.votes - 1) : s.votes + 1 } : s
-          )
-        );
-      };
-
-      const handleSubmit = async (e) => {
-        if (e && e.preventDefault) e.preventDefault();
-        setSaveError('');
-        if (!name.trim()) {
-          setSaveError('Please enter a display name.');
-          return;
-        }
-        setSaving(true);
-        try {
-          await onSave({ name: name.trim(), colorIdx, avatarUrl, privacyMode });
-        } catch (err) {
-          setSaveError(err?.message || 'Could not save profile. Please try again.');
-        } finally {
-          setSaving(false);
-        }
-      };
-
-      return (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-extrabold">My Profile</h2>
-              <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-xs font-bold">✕</button>
-            </div>
-
-            {/* Avatar Preview + Upload Photo */}
-            <div className="flex flex-col items-center gap-2">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="Avatar" className="w-16 h-16 rounded-full object-cover border-2 border-slate-200 dark:border-slate-700" />
-              ) : (
-                <div className={`w-16 h-16 rounded-full ${AVATAR_COLORS[colorIdx % AVATAR_COLORS.length]} flex items-center justify-center text-white text-2xl font-extrabold shadow-sm`}>
-                  {(name || '?').charAt(0).toUpperCase()}
-                </div>
-              )}
-              <input ref={fileInputRef} type="file" accept="image/*" onChange={handlePhotoPick} className="hidden" />
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold"
-                >
-                  Upload Photo
-                </button>
-                {avatarUrl && (
-                  <button
-                    type="button"
-                    onClick={() => setAvatarUrl('')}
-                    className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold"
-                  >
-                    Remove
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Display Name</label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your name"
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Avatar Color</label>
-              <div className="flex flex-wrap gap-2">
-                {AVATAR_COLORS.map((cls, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => setColorIdx(idx)}
-                    className={`w-8 h-8 rounded-full ${cls} ${colorIdx === idx ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900' : ''}`}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Dark Mode Toggle */}
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-              <div>
-                <p className="text-xs font-bold">Dark Mode</p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">Easier on the eyes at night</p>
-              </div>
-              <button
-                type="button"
-                onClick={onToggleDarkMode}
-                className={`w-12 h-7 rounded-full transition-colors p-1 ${darkMode ? 'bg-indigo-600' : 'bg-slate-300'}`}
-              >
-                <div className={`w-5 h-5 rounded-full bg-white shadow transition-transform ${darkMode ? 'translate-x-5' : 'translate-x-0'}`} />
-              </button>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Privacy</label>
-              <div className="relative grid grid-cols-3 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-700">
-                {[
-                  { id: 'open', label: 'Open' },
-                  { id: 'approval', label: 'Approval' },
-                  { id: 'hidden', label: 'Hidden' }
-                ].map((opt) => {
-                  const active = privacyMode === opt.id;
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setPrivacyMode(opt.id)}
-                      className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                        active
-                          ? 'bg-indigo-600 text-white shadow-sm'
-                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 text-center">
-                {privacyMode === 'open' && 'Anyone can find & add you.'}
-                {privacyMode === 'approval' && 'People must ask before seeing your list.'}
-                {privacyMode === 'hidden' && 'Hidden from search — invite link only.'}
-              </p>
-            </div>
-
-            {email && <p className="text-xs text-slate-500 dark:text-slate-400 text-center">Signed in as <strong>{email}</strong></p>}
-
-            {saveError && (
-              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold text-center">
-                {saveError}
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={saving}
-              onClick={handleSubmit}
-              className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm disabled:opacity-60"
-            >
-              {saving ? 'Saving...' : 'Save Profile'}
-            </button>
-
-            {/* Suggestion Box */}
-            <div className="pt-3 border-t border-slate-200 dark:border-slate-700 space-y-2.5">
-              <h3 className="text-xs font-extrabold uppercase tracking-wide text-slate-600 dark:text-slate-400">Suggestion Box</h3>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={newSuggestion}
-                  onChange={(e) => setNewSuggestion(e.target.value)}
-                  placeholder="Share an idea for gifter..."
-                  className="flex-1 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={handleAddSuggestion}
-                  className="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-indigo-600 text-white text-xs font-bold shrink-0"
-                >
-                  Post
-                </button>
-              </div>
-              <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                {suggestions.length === 0 ? (
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 text-center py-2">No suggestions yet.</p>
-                ) : suggestions.map((s) => (
-                  <div key={s.id} className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold truncate">{s.text}</p>
-                      <p className="text-[10px] text-slate-500 dark:text-slate-400">by {s.author}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleVote(s.id)}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border shrink-0 ${s.votedByMe ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
-                    >
-                      ▲ {s.votes}
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="w-full py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-xs"
-            >
-              Sign Out
-            </button>
-          </div>
-        </div>
-      );
-    }
-
-    function ItemModal({ modal, groups, activeUser, onClose, onSave }) {
+    function ItemModal({ modal, people, groups, activeUser, onClose, onSave }) {
       const existing = modal.item;
       const [name, setName] = useState(existing?.name || '');
       const [link, setLink] = useState(existing?.link || '');
@@ -1224,6 +881,28 @@
       const [priority, setPriority] = useState(existing?.priority || 'Medium');
       const [occasion, setOccasion] = useState(existing?.occasion || 'Any');
       const [notes, setNotes] = useState(existing?.notes || '');
+      const [recipientIds, setRecipientIds] = useState(
+        existing?.recipientIds || modal.defaultRecipientIds || [activeUser.id]
+      );
+      const [groupIds, setGroupIds] = useState(
+        existing?.groupIds || [groups[0]?.id || 'grp_family']
+      );
+
+      const isShared = recipientIds.length >= 2;
+
+      const toggleRecipient = (pid) => {
+        setRecipientIds((prev) =>
+          prev.includes(pid)
+            ? prev.length > 1 ? prev.filter((id) => id !== pid) : prev
+            : [...prev, pid]
+        );
+      };
+
+      const toggleGroup = (gid) => {
+        setGroupIds((prev) =>
+          prev.includes(gid) ? prev.filter((id) => id !== gid) : [...prev, gid]
+        );
+      };
 
       const submit = (e) => {
         e.preventDefault();
@@ -1238,33 +917,128 @@
           priority,
           occasion,
           notes: notes.trim(),
-          recipientIds: existing?.recipientIds || modal.defaultRecipientIds || [activeUser.id],
-          groupIds: existing?.groupIds || [groups[0]?.id || 'grp_family']
+          recipientIds: recipientIds.length ? recipientIds : [activeUser.id],
+          groupIds: groupIds.length ? groupIds : [groups[0]?.id || 'grp_family']
         });
       };
 
       return (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <form onSubmit={submit} className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <form onSubmit={submit} className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-3 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-extrabold">{existing ? 'Edit Item' : 'Add Item'}</h2>
-              <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 text-xs font-bold">✕</button>
+              <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold">✕</button>
             </div>
-            <input required placeholder="Item name *" value={name} onChange={(e) => setName(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-            <input placeholder="Link (optional)" value={link} onChange={(e) => setLink(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-            <div className="grid grid-cols-2 gap-2">
-              <input placeholder="Price (e.g. $40)" value={price} onChange={(e) => setPrice(e.target.value)} className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
-              <input type="number" min="1" value={quantity} onChange={(e) => setQuantity(e.target.value)} className="px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+
+            <input
+              required
+              placeholder="Item name *"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-bold text-slate-700 dark:text-slate-300">Who is this for?</label>
+                <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                  {isShared ? 'Shared / Joint gift' : 'Individual item'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {people.map((p) => {
+                  const selected = recipientIds.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => toggleRecipient(p.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                        selected
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {p.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Pick 2 or more people to make it a shared gift.
+              </p>
             </div>
+
+            <input
+              placeholder="Link (optional)"
+              value={link}
+              onChange={(e) => setLink(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+
             <div className="grid grid-cols-2 gap-2">
-              <select value={priority} onChange={(e) => setPriority(e.target.value)} className="px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+              <input
+                placeholder="Price (e.g. $40)"
+                value={price}
+                onChange={(e) => setPrice(e.target.value)}
+                className="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+              <input
+                type="number"
+                min="1"
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                className="px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
                 <option>High</option><option>Medium</option><option>Low</option>
               </select>
-              <select value={occasion} onChange={(e) => setOccasion(e.target.value)} className="px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+              <select
+                value={occasion}
+                onChange={(e) => setOccasion(e.target.value)}
+                className="px-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
                 <option>Any</option><option>Christmas</option><option>Birthday</option>
               </select>
             </div>
-            <textarea rows="2" placeholder="Notes, size, color..." value={notes} onChange={(e) => setNotes(e.target.value)} className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">Visible in Groups</label>
+              <div className="flex flex-wrap gap-1.5">
+                {groups.map((g) => {
+                  const selected = groupIds.includes(g.id);
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => toggleGroup(g.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                        selected
+                          ? 'bg-slate-900 dark:bg-indigo-600 text-white border-slate-900 dark:border-indigo-600'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                      }`}
+                    >
+                      {g.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <textarea
+              rows="2"
+              placeholder="Notes, size, color..."
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
             <button type="submit" className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm">
               {existing ? 'Save Changes' : 'Add Item'}
             </button>
@@ -1278,18 +1052,18 @@
       const [buyerNotes, setBuyerNotes] = useState(item.buyerNotes || '');
 
       return (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-extrabold truncate">{item.name}</h2>
-              <button onClick={onClose} className="p-2 rounded-full bg-slate-100 text-xs font-bold">✕</button>
+              <button onClick={onClose} className="p-2 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold">✕</button>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {STATUS_OPTIONS.map((st) => (
                 <button
                   key={st}
                   onClick={() => setStatus(st)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border ${status === st ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200'}`}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border ${status === st ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'}`}
                 >
                   {st}
                 </button>
@@ -1300,7 +1074,7 @@
                 placeholder="Private buyer notes (hidden from recipient)"
                 value={buyerNotes}
                 onChange={(e) => setBuyerNotes(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             )}
             <button
@@ -1314,10 +1088,10 @@
       );
     }
 
-    function GroupsTab({ groups, onAddGroup }) {
+    function GroupsTab({ groups, people, onAddGroup, onTogglePersonGroup }) {
       const [name, setName] = useState('');
       return (
-        <div className="space-y-4">
+        <div className="space-y-5">
           <form
             onSubmit={(e) => { e.preventDefault(); onAddGroup(name); setName(''); }}
             className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex gap-2 shadow-sm"
@@ -1330,7 +1104,11 @@
             />
             <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0">Add</button>
           </form>
+
           <div className="space-y-2">
+            <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+              Groups ({groups.length})
+            </h3>
             {groups.map((g) => (
               <div
                 key={g.id}
@@ -1339,6 +1117,47 @@
                 {g.name}
               </div>
             ))}
+          </div>
+
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+              Add People to Groups
+            </h3>
+            {people.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-4">No people loaded yet.</p>
+            ) : (
+              people.map((person) => (
+                <div
+                  key={person.id}
+                  className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3.5 shadow-sm space-y-2.5"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Avatar person={person} size="sm" />
+                    <span className="font-bold text-sm text-slate-900 dark:text-slate-100">{person.name}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {groups.map((g) => {
+                      const inGroup = (person.groupIds || []).includes(g.id);
+                      return (
+                        <button
+                          key={g.id}
+                          type="button"
+                          onClick={() => onTogglePersonGroup(person, g.id)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                            inGroup
+                              ? 'bg-indigo-600 text-white border-indigo-600'
+                              : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                          }`}
+                        >
+                          {inGroup ? '✓ ' : '+ '}
+                          {g.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       );
