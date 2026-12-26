@@ -918,38 +918,43 @@
           clearInviteParam();
           return;
         }
-        const inviter = people.find((p) => p.id === inviterId);
-        const me = people.find((p) => p.id === myId);
-        const inviterName = inviter ? inviter.name : 'them';
+        try {
+          // Fetch fresh profiles directly from Supabase so we never miss a row
+          const [{ data: inviterRow }, { data: meRow }] = await Promise.all([
+            supabaseClient.from('profiles').select('*').eq('id', inviterId).maybeSingle(),
+            supabaseClient.from('profiles').select('*').eq('id', myId).maybeSingle()
+          ]);
 
-        const myConns = Array.isArray(me?.connectedIds) ? me.connectedIds : [];
-        const updatedMyConns = myConns.includes(inviterId) ? myConns : [...myConns, inviterId];
+          const inviterName = inviterRow?.name || getPerson(inviterId)?.name || 'them';
+          const myConns = Array.isArray(meRow?.connected_ids) ? meRow.connected_ids : (Array.isArray(activeUser.connectedIds) ? activeUser.connectedIds : []);
+          const updatedMyConns = myConns.includes(inviterId) ? myConns : [...myConns, inviterId];
 
-        const inviterConns = Array.isArray(inviter?.connectedIds) ? inviter.connectedIds : [];
-        const updatedInviterConns = inviterConns.includes(myId) ? inviterConns : [...inviterConns, myId];
+          const inviterConns = Array.isArray(inviterRow?.connected_ids) ? inviterRow.connected_ids : [];
+          const updatedInviterConns = inviterConns.includes(myId) ? inviterConns : [...inviterConns, myId];
 
-        const notifId = 'notif_' + Date.now();
-        await Promise.all([
-          supabaseClient.from('profiles').update({ connected_ids: updatedMyConns }).eq('id', myId),
-          supabaseClient.from('profiles').update({ connected_ids: updatedInviterConns }).eq('id', inviterId),
-          supabaseClient.from('notifications').insert({ id: notifId, type: 'added', from_id: myId, to_id: inviterId, read: false })
-        ]);
+          const notifId = 'notif_' + Date.now();
+          const ops = [
+            supabaseClient.from('profiles').update({ connected_ids: updatedMyConns }).eq('id', myId),
+            supabaseClient.from('notifications').insert({ id: notifId, type: 'added', from_id: myId, to_id: inviterId, read: false })
+          ];
+          if (inviterRow) {
+            ops.push(supabaseClient.from('profiles').update({ connected_ids: updatedInviterConns }).eq('id', inviterId));
+          }
+          const results = await Promise.all(ops);
+          const firstErr = results.find((r) => r.error)?.error;
+          if (firstErr) {
+            showToast('Sync error: ' + firstErr.message);
+            return;
+          }
 
-        setData((prev) => ({
-          ...prev,
-          people: prev.people.map((p) => {
-            if (p.id === myId) return { ...p, connectedIds: updatedMyConns };
-            if (p.id === inviterId) return { ...p, connectedIds: updatedInviterConns };
-            return p;
-          }),
-          notifications: [
-            { id: notifId, type: 'added', fromId: myId, toId: inviterId, read: false, createdAt: Date.now() },
-            ...(prev.notifications || [])
-          ]
-        }));
-
-        clearInviteParam();
-        showToast(`Connected with ${inviterName}!`);
+          if (session?.user) await fetchAllFromSupabase(session.user);
+          clearInviteParam();
+          setActiveTab('family');
+          showToast(`Connected with ${inviterName}!`);
+        } catch (err) {
+          console.error('Share back error:', err);
+          showToast('Could not connect — please try again');
+        }
       };
 
       // --- Show Auth Screen if NOT signed in ---
@@ -1113,15 +1118,16 @@
                         setSearchFocused(true);
                         if (session?.user) fetchAllFromSupabase(session.user);
                       }}
-                      onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       className="w-full pl-10 pr-9 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
-                    {searchQuery.trim() && (
+                    {(searchQuery.trim() || searchFocused) && (
                       <button
                         type="button"
-                        onMouseDown={(e) => e.preventDefault()}
-                        onClick={() => setSearchQuery('')}
+                        onClick={() => {
+                          setSearchQuery('');
+                          setSearchFocused(false);
+                        }}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                         aria-label="Clear search"
                       >
@@ -1151,7 +1157,7 @@
                                 {q ? (
                                   <>No discoverable users found for "<strong>{searchQuery.trim()}</strong>".</>
                                 ) : (
-                                  'No other discoverable users yet.'
+                                  `No other users found in database yet (${people.length} total profile${people.length === 1 ? '' : 's'}).`
                                 )}
                               </p>
                               {q && (
