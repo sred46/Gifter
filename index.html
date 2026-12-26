@@ -259,14 +259,15 @@
           });
         } catch (err) {
           console.error('Supabase sync error:', err);
+          showToast('Sync error: ' + (err.message || 'Check connection'));
         }
       };
 
+      // Load data from Supabase on sign-in & subscribe to Realtime updates
       useEffect(() => {
         if (!session?.user) return;
         fetchAllFromSupabase(session.user);
 
-        // Subscribe to Supabase Realtime for instant live updates across phones
         const channel = supabaseClient
           .channel('gifter-live-sync')
           .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => fetchAllFromSupabase(session.user))
@@ -276,13 +277,10 @@
           .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => fetchAllFromSupabase(session.user))
           .subscribe();
 
-        const interval = setInterval(() => {
-          fetchAllFromSupabase(session.user);
-        }, 15000);
-
+        const interval = setInterval(() => fetchAllFromSupabase(session.user), 15000);
         return () => {
-          supabaseClient.removeChannel(channel);
           clearInterval(interval);
+          supabaseClient.removeChannel(channel);
         };
       }, [session?.user?.id]);
 
@@ -914,8 +912,13 @@
       const handleShareBackAccept = async () => {
         const inviterId = pendingInviteId;
         const myId = activeUser.id;
-        if (!inviterId || !myId || inviterId === myId) {
+        if (!inviterId || !myId) {
           clearInviteParam();
+          return;
+        }
+        if (inviterId === myId) {
+          clearInviteParam();
+          showToast("That's your own invite link!");
           return;
         }
         try {
