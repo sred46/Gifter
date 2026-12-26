@@ -265,8 +265,22 @@
       useEffect(() => {
         if (!session?.user) return;
         fetchAllFromSupabase(session.user);
+
+        // Real-time live sync across multiple active users
+        const channel = supabaseClient
+          .channel('gifter-live-sync')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => fetchAllFromSupabase(session.user))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'groups' }, () => fetchAllFromSupabase(session.user))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'items' }, () => fetchAllFromSupabase(session.user))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'pending_requests' }, () => fetchAllFromSupabase(session.user))
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, () => fetchAllFromSupabase(session.user))
+          .subscribe();
+
         const interval = setInterval(() => fetchAllFromSupabase(session.user), 15000);
-        return () => clearInterval(interval);
+        return () => {
+          clearInterval(interval);
+          supabaseClient.removeChannel(channel);
+        };
       }, [session?.user?.id]);
 
       const { groups, people, items, activeUserId } = data;
@@ -274,6 +288,7 @@
       const [selectedGroupFilter, setSelectedGroupFilter] = useState('all');
       const [selectedPersonId, setSelectedPersonId] = useState(null);
       const [searchQuery, setSearchQuery] = useState('');
+      const [searchFocused, setSearchFocused] = useState(false);
       const [showAccountModal, setShowAccountModal] = useState(false);
       const [showInviteModal, setShowInviteModal] = useState(false);
       const [pendingInviteId, setPendingInviteId] = useState(() => {
@@ -1058,14 +1073,20 @@
                     </div>
                     <input
                       type="text"
-                      placeholder="Search users to view or add..."
+                      placeholder="Search users by name or email..."
                       value={searchQuery}
+                      onFocus={() => {
+                        setSearchFocused(true);
+                        if (session?.user) fetchAllFromSupabase(session.user);
+                      }}
+                      onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       className="w-full pl-10 pr-9 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                     {searchQuery.trim() && (
                       <button
                         type="button"
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={() => setSearchQuery('')}
                         className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                         aria-label="Clear search"
@@ -1075,12 +1096,16 @@
                     )}
 
                     {/* Autocomplete Dropdown */}
-                    {searchQuery.trim() && (() => {
+                    {(searchFocused || searchQuery.trim()) && (() => {
+                      const q = searchQuery.trim().toLowerCase();
                       const matches = people.filter((p) => {
                         if (p.id === activeUser.id) return false;
                         const mode = p.privacyMode || (p.discoverable === false ? 'hidden' : p.requirePermission ? 'approval' : 'open');
                         if (mode === 'hidden') return false;
-                        return p.name.toLowerCase().includes(searchQuery.trim().toLowerCase());
+                        if (!q) return true;
+                        const nameMatch = (p.name || '').toLowerCase().includes(q);
+                        const emailMatch = (p.email || '').toLowerCase().includes(q);
+                        return nameMatch || emailMatch;
                       });
                       const myConnections = Array.isArray(activeUser.connectedIds) ? activeUser.connectedIds : [];
 
@@ -1089,19 +1114,27 @@
                           {matches.length === 0 ? (
                             <div className="p-3.5 space-y-2.5 text-center">
                               <p className="text-xs text-slate-500">
-                                No discoverable users found for "<strong>{searchQuery.trim()}</strong>".
+                                {q ? (
+                                  <>No discoverable users found for "<strong>{searchQuery.trim()}</strong>".</>
+                                ) : (
+                                  'No other discoverable users yet.'
+                                )}
                               </p>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  handleAddPerson(searchQuery.trim(), [groups[0]?.id].filter(Boolean));
-                                  setSearchQuery('');
-                                }}
-                                className={`w-full py-2 px-3 rounded-xl ${accentBg} text-white text-xs font-bold inline-flex items-center justify-center gap-1.5`}
-                              >
-                                <Icon name="UserPlus" className="w-3.5 h-3.5" />
-                                Add "{searchQuery.trim()}"
-                              </button>
+                              {q && (
+                                <button
+                                  type="button"
+                                  onMouseDown={(e) => e.preventDefault()}
+                                  onClick={() => {
+                                    handleAddPerson(searchQuery.trim(), [groups[0]?.id].filter(Boolean));
+                                    setSearchQuery('');
+                                    setSearchFocused(false);
+                                  }}
+                                  className={`w-full py-2 px-3 rounded-xl ${accentBg} text-white text-xs font-bold inline-flex items-center justify-center gap-1.5`}
+                                >
+                                  <Icon name="UserPlus" className="w-3.5 h-3.5" />
+                                  Add "{searchQuery.trim()}"
+                                </button>
+                              )}
                             </div>
                           ) : (
                             matches.map((person) => {
@@ -1116,9 +1149,11 @@
                                 >
                                   <button
                                     type="button"
+                                    onMouseDown={(e) => e.preventDefault()}
                                     onClick={() => {
                                       setSelectedPersonId(person.id);
                                       setSearchQuery('');
+                                      setSearchFocused(false);
                                     }}
                                     className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
                                   >
@@ -1140,9 +1175,11 @@
                                     <button
                                       type="button"
                                       disabled={hasPending}
+                                      onMouseDown={(e) => e.preventDefault()}
                                       onClick={() => {
                                         handleRequestOrAddUser(person);
                                         setSearchQuery('');
+                                        setSearchFocused(false);
                                       }}
                                       className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold shrink-0 ${
                                         hasPending ? 'bg-slate-100 text-slate-400' : `${accentBg} text-white`
