@@ -1,0 +1,1689 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>gifter — Family Gift Tracker</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- React & Babel for running JSX directly in the browser -->
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <!-- Lucide Icons (UMD) -->
+  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .safe-area-bottom {
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo } = React;
+
+    // Simple Lucide Icon wrapper for single-file HTML usage
+    function Icon({ name, className = "w-5 h-5" }) {
+      const ref = React.useRef(null);
+      useEffect(() => {
+        if (ref.current && window.lucide) {
+          ref.current.innerHTML = '';
+          const iconData = window.lucide.icons[name];
+          if (iconData) {
+            const svg = window.lucide.createElement(iconData);
+            svg.setAttribute('class', className);
+            ref.current.appendChild(svg);
+          }
+        }
+      }, [name, className]);
+      return <span ref={ref} className="inline-flex items-center justify-center shrink-0" />;
+    }
+
+    // --- Constants & Supabase Connection ---
+    const STORAGE_KEY = 'gifter_app_v1';
+    const SUPABASE_URL = 'https://jhjlblqcfiyqcxtcyzjl.supabase.co';
+    const SUPABASE_ANON_KEY = 'Sb_publishable_6ozbR7JJoug1R7ZB5zZmJw_GJtKzYfs';
+
+    const STATUS_OPTIONS = ['Available', 'Claimed', 'Ordered', 'Delivered', 'Wrapped'];
+
+    const STATUS_STYLES = {
+      Available: {
+        bg: 'bg-emerald-50',
+        text: 'text-emerald-700',
+        border: 'border-emerald-200',
+        dot: 'bg-emerald-500',
+        badge: 'bg-emerald-100 text-emerald-800 border-emerald-200'
+      },
+      Claimed: {
+        bg: 'bg-amber-50',
+        text: 'text-amber-700',
+        border: 'border-amber-200',
+        dot: 'bg-amber-500',
+        badge: 'bg-amber-100 text-amber-800 border-amber-200'
+      },
+      Ordered: {
+        bg: 'bg-blue-50',
+        text: 'text-blue-700',
+        border: 'border-blue-200',
+        dot: 'bg-blue-500',
+        badge: 'bg-blue-100 text-blue-800 border-blue-200'
+      },
+      Delivered: {
+        bg: 'bg-indigo-50',
+        text: 'text-indigo-700',
+        border: 'border-indigo-200',
+        dot: 'bg-indigo-500',
+        badge: 'bg-indigo-100 text-indigo-800 border-indigo-200'
+      },
+      Wrapped: {
+        bg: 'bg-purple-50',
+        text: 'text-purple-700',
+        border: 'border-purple-200',
+        dot: 'bg-purple-500',
+        badge: 'bg-purple-100 text-purple-800 border-purple-200'
+      }
+    };
+
+    const PRIORITY_STYLES = {
+      High: 'bg-rose-50 text-rose-700 border-rose-200',
+      Medium: 'bg-slate-100 text-slate-700 border-slate-200',
+      Low: 'bg-slate-50 text-slate-500 border-slate-200'
+    };
+
+    const AVATAR_COLORS = [
+      'bg-rose-500',
+      'bg-amber-500',
+      'bg-emerald-500',
+      'bg-sky-500',
+      'bg-indigo-500',
+      'bg-violet-500',
+      'bg-fuchsia-500',
+      'bg-teal-500',
+      'bg-orange-500'
+    ];
+
+    // --- Initial Sample Data ---
+    const INITIAL_GROUPS = [
+      { id: 'grp_family', name: 'Family', color: 'indigo' },
+      { id: 'grp_friends', name: 'Friends', color: 'emerald' }
+    ];
+
+    const INITIAL_PEOPLE = [
+      { id: 'p_alex', name: 'Alex', groupIds: ['grp_family', 'grp_friends'], colorIdx: 4 },
+      { id: 'p_jordan', name: 'Jordan', groupIds: ['grp_family', 'grp_friends'], colorIdx: 0 },
+      { id: 'p_taylor', name: 'Taylor', groupIds: ['grp_family'], colorIdx: 6 },
+      { id: 'p_morgan', name: 'Morgan', groupIds: ['grp_family'], colorIdx: 2 },
+      { id: 'p_casey', name: 'Casey', groupIds: ['grp_friends'], colorIdx: 3 }
+    ];
+
+    const INITIAL_ITEMS = [
+      {
+        id: 'it_1',
+        name: 'Coffee Grinder',
+        link: '',
+        quantity: 1,
+        price: '$45',
+        priority: 'High',
+        occasion: 'Any',
+        notes: 'Burr grinder preferred',
+        recipientIds: ['p_alex'],
+        groupIds: ['grp_family', 'grp_friends'],
+        isJoint: false,
+        status: 'Available',
+        claimedBy: '',
+        claimedByPersonId: null,
+        claimedGroupId: null,
+        eventYear: '2026',
+        buyerNotes: ''
+      },
+      {
+        id: 'it_2',
+        name: 'Cozy Throw Blanket',
+        link: '',
+        quantity: 1,
+        price: '$35',
+        priority: 'Medium',
+        occasion: 'Any',
+        notes: 'Neutral color',
+        recipientIds: ['p_jordan'],
+        groupIds: ['grp_family', 'grp_friends'],
+        isJoint: false,
+        status: 'Available',
+        claimedBy: '',
+        claimedByPersonId: null,
+        claimedGroupId: null,
+        eventYear: '2026',
+        buyerNotes: ''
+      },
+      {
+        id: 'it_3',
+        name: 'Local Bookstore Gift Card',
+        link: '',
+        quantity: 1,
+        price: '$25-$50',
+        priority: 'Medium',
+        occasion: 'Birthday',
+        notes: '',
+        recipientIds: ['p_taylor'],
+        groupIds: ['grp_family'],
+        isJoint: false,
+        status: 'Claimed',
+        claimedBy: 'Morgan',
+        claimedByPersonId: 'p_morgan',
+        claimedGroupId: 'grp_family',
+        eventYear: '2026',
+        buyerNotes: 'Grabbing this weekend'
+      },
+      {
+        id: 'it_4',
+        name: 'Insulated Travel Mug',
+        link: '',
+        quantity: 1,
+        price: '$30',
+        priority: 'Low',
+        occasion: 'Any',
+        notes: '16 oz, leak-proof lid',
+        recipientIds: ['p_casey'],
+        groupIds: ['grp_friends'],
+        isJoint: false,
+        status: 'Available',
+        claimedBy: '',
+        claimedByPersonId: null,
+        claimedGroupId: null,
+        eventYear: '2026',
+        buyerNotes: ''
+      },
+      {
+        id: 'it_5',
+        name: 'Board Game Set',
+        link: '',
+        quantity: 1,
+        price: '$50',
+        priority: 'High',
+        occasion: 'Any',
+        notes: 'Great for game nights',
+        recipientIds: ['p_alex', 'p_jordan'],
+        groupIds: ['grp_family', 'grp_friends'],
+        isJoint: true,
+        status: 'Available',
+        claimedBy: '',
+        claimedByPersonId: null,
+        claimedGroupId: null,
+        eventYear: '2026',
+        buyerNotes: ''
+      }
+    ];
+
+    function Avatar({ person, size = 'md' }) {
+      const sizeClass =
+        size === 'sm'
+          ? 'w-7 h-7 text-xs'
+          : size === 'lg'
+          ? 'w-11 h-11 text-base'
+          : 'w-9 h-9 text-sm';
+      const color = AVATAR_COLORS[person.colorIdx % AVATAR_COLORS.length];
+      return (
+        <div
+          className={`${sizeClass} ${color} rounded-full flex items-center justify-center text-white font-bold shadow-sm shrink-0`}
+        >
+          {person.name.charAt(0).toUpperCase()}
+        </div>
+      );
+    }
+
+    function App() {
+      const [data, setData] = useState(() => {
+        try {
+          const saved = localStorage.getItem(STORAGE_KEY);
+          if (saved) return JSON.parse(saved);
+        } catch (e) {
+          console.error('Failed to load state:', e);
+        }
+        return {
+          groups: INITIAL_GROUPS,
+          people: INITIAL_PEOPLE,
+          items: INITIAL_ITEMS,
+          activeUserId: 'p_alex'
+        };
+      });
+
+      useEffect(() => {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        } catch (e) {
+          console.error('Failed to save state:', e);
+        }
+      }, [data]);
+
+      const { groups, people, items, activeUserId } = data;
+
+      const [activeTab, setActiveTab] = useState('family');
+      const [selectedGroupFilter, setSelectedGroupFilter] = useState('all');
+      const [selectedPersonId, setSelectedPersonId] = useState(null);
+      const [searchQuery, setSearchQuery] = useState('');
+
+      const [showUserSwitcher, setShowUserSwitcher] = useState(false);
+      const [showInviteModal, setShowInviteModal] = useState(false);
+      const [showAuthScreen, setShowAuthScreen] = useState(false);
+      const [authEmail, setAuthEmail] = useState('');
+      const [authSent, setAuthSent] = useState(false);
+      const [itemModal, setItemModal] = useState(null);
+      const [claimModal, setClaimModal] = useState(null);
+      const [toast, setToast] = useState(null);
+
+      const activeUser = useMemo(
+        () => people.find((p) => p.id === activeUserId) || people[0],
+        [people, activeUserId]
+      );
+
+      const showToast = (msg) => {
+        setToast(msg);
+        setTimeout(() => setToast(null), 2600);
+      };
+
+      const isRecipientOf = (item, userId) => item.recipientIds.includes(userId);
+      const getGroupName = (gid) => groups.find((g) => g.id === gid)?.name || 'Unknown';
+      const getPerson = (pid) => people.find((p) => p.id === pid);
+
+      const isInBuyersGroup = (item) => {
+        if (!item.claimedByPersonId && !item.claimedGroupId) return true;
+        if (item.claimedByPersonId === activeUserId) return true;
+        if (item.claimedGroupId && activeUser.groupIds.includes(item.claimedGroupId)) return true;
+        const buyer = getPerson(item.claimedByPersonId);
+        if (buyer) {
+          return buyer.groupIds.some((gid) => activeUser.groupIds.includes(gid));
+        }
+        return false;
+      };
+
+      const getVisibleBuyerName = (item) => {
+        if (item.status === 'Available') return '';
+        if (item.claimedByPersonId === activeUserId) return `${item.claimedBy || activeUser.name} (You)`;
+        if (isInBuyersGroup(item)) return item.claimedBy || 'Someone';
+        return 'Someone in another group';
+      };
+
+      const handleSwitchUser = (userId) => {
+        setData((prev) => ({ ...prev, activeUserId: userId }));
+        setShowUserSwitcher(false);
+        setSelectedPersonId(null);
+        const nextUser = people.find((p) => p.id === userId);
+        if (nextUser) showToast(`Switched to ${nextUser.name}`);
+      };
+
+      const handleSaveItem = (formData) => {
+        setData((prev) => {
+          if (formData.id) {
+            return {
+              ...prev,
+              items: prev.items.map((it) => (it.id === formData.id ? { ...it, ...formData } : it))
+            };
+          }
+          const newItem = {
+            ...formData,
+            id: 'it_' + Date.now(),
+            status: 'Available',
+            claimedBy: '',
+            claimedByPersonId: null,
+            claimedGroupId: null,
+            eventYear: formData.eventYear || 'Christmas 2026',
+            buyerNotes: ''
+          };
+          return { ...prev, items: [newItem, ...prev.items] };
+        });
+        setItemModal(null);
+        showToast(formData.id ? 'Item updated!' : 'Added to wish list!');
+      };
+
+      const handleDeleteItem = (itemId) => {
+        setData((prev) => ({
+          ...prev,
+          items: prev.items.filter((it) => it.id !== itemId)
+        }));
+        showToast('Item removed');
+      };
+
+      const handleSaveClaim = (itemId, claimUpdate) => {
+        setData((prev) => ({
+          ...prev,
+          items: prev.items.map((it) => {
+            if (it.id !== itemId) return it;
+            if (claimUpdate.status === 'Available') {
+              return {
+                ...it,
+                status: 'Available',
+                claimedBy: '',
+                claimedByPersonId: null,
+                claimedGroupId: null,
+                buyerNotes: ''
+              };
+            }
+            return { ...it, ...claimUpdate };
+          })
+        }));
+        setClaimModal(null);
+        showToast(
+          claimUpdate.status === 'Available' ? 'Released claim — now Available' : `Marked as ${claimUpdate.status}`
+        );
+      };
+
+      const handleQuickStatusAdvance = (item) => {
+        const flow = ['Claimed', 'Ordered', 'Delivered', 'Wrapped'];
+        const idx = flow.indexOf(item.status);
+        const nextStatus = idx === -1 || idx === flow.length - 1 ? 'Claimed' : flow[idx + 1];
+        handleSaveClaim(item.id, { status: nextStatus });
+      };
+
+      const handleAddGroup = (name) => {
+        if (!name.trim()) return;
+        const newGroup = { id: 'grp_' + Date.now(), name: name.trim(), color: 'slate' };
+        setData((prev) => ({ ...prev, groups: [...prev.groups, newGroup] }));
+        showToast(`Created group "${newGroup.name}"`);
+      };
+
+      const handleAddPerson = (name, groupIds) => {
+        if (!name.trim()) return;
+        const newPerson = {
+          id: 'p_' + Date.now(),
+          name: name.trim(),
+          groupIds: groupIds.length ? groupIds : [groups[0]?.id].filter(Boolean),
+          colorIdx: people.length % AVATAR_COLORS.length
+        };
+        setData((prev) => ({ ...prev, people: [...prev.people, newPerson] }));
+        showToast(`Added ${newPerson.name}`);
+      };
+
+      const handleTogglePersonGroup = (personId, groupId) => {
+        setData((prev) => ({
+          ...prev,
+          people: prev.people.map((p) => {
+            if (p.id !== personId) return p;
+            const exists = p.groupIds.includes(groupId);
+            const nextGroups = exists ? p.groupIds.filter((g) => g !== groupId) : [...p.groupIds, groupId];
+            return { ...p, groupIds: nextGroups };
+          })
+        }));
+      };
+
+      const handleResetDemo = () => {
+        localStorage.removeItem(STORAGE_KEY);
+        setData({
+          groups: INITIAL_GROUPS,
+          people: INITIAL_PEOPLE,
+          items: INITIAL_ITEMS,
+          activeUserId: 'p_alex'
+        });
+        setSelectedPersonId(null);
+        setSelectedGroupFilter('all');
+        showToast('Reset to sample data');
+      };
+
+      const copyToClipboard = (text) => {
+        try {
+          const el = document.createElement('textarea');
+          el.value = text;
+          document.body.appendChild(el);
+          el.select();
+          document.execCommand('copy');
+          document.body.removeChild(el);
+        } catch (e) {
+          console.error('Copy failed', e);
+        }
+        showToast('Invite link copied!');
+      };
+
+      const myWishItems = useMemo(
+        () => items.filter((it) => !it.isJoint && it.recipientIds.includes(activeUserId)),
+        [items, activeUserId]
+      );
+
+      const myJointSections = useMemo(() => {
+        const shared = items.filter((it) => it.isJoint && it.recipientIds.includes(activeUserId));
+        const map = {};
+        shared.forEach((it) => {
+          const key = [...it.recipientIds].sort().join('|');
+          if (!map[key]) {
+            const others = it.recipientIds
+              .filter((rid) => rid !== activeUserId)
+              .map((rid) => getPerson(rid)?.name || 'Unknown');
+            map[key] = {
+              key,
+              label: `Shared with ${others.join(' & ')}`,
+              recipientIds: it.recipientIds,
+              items: []
+            };
+          }
+          map[key].items.push(it);
+        });
+        return Object.values(map);
+      }, [items, activeUserId, people]);
+
+      const myBuysItems = useMemo(
+        () =>
+          items.filter(
+            (it) =>
+              it.status !== 'Available' &&
+              (it.claimedByPersonId === activeUserId ||
+                it.claimedBy.toLowerCase() === activeUser.name.toLowerCase())
+          ),
+        [items, activeUserId, activeUser.name]
+      );
+
+      const filteredPeople = useMemo(() => {
+        return people.filter((p) => {
+          if (selectedGroupFilter !== 'all' && !p.groupIds.includes(selectedGroupFilter)) return false;
+          if (searchQuery.trim() && !p.name.toLowerCase().includes(searchQuery.toLowerCase())) return false;
+          return true;
+        });
+      }, [people, selectedGroupFilter, searchQuery]);
+
+      const renderItemCard = (item, { forceHideClaim = false, showRecipients = false } = {}) => {
+        const isRecipient = isRecipientOf(item, activeUserId);
+        const hideClaimDetails = forceHideClaim || isRecipient;
+        const statusStyle = STATUS_STYLES[item.status] || STATUS_STYLES.Available;
+        const buyerLabel = getVisibleBuyerName(item);
+        const crossGroupMasked = item.status !== 'Available' && !hideClaimDetails && !isInBuyersGroup(item);
+
+        return (
+          <div
+            key={item.id}
+            className={`bg-white rounded-2xl border shadow-sm transition-all overflow-hidden ${
+              !hideClaimDetails && item.status !== 'Available'
+                ? statusStyle.border
+                : 'border-slate-200/80'
+            }`}
+          >
+            <div className="p-4">
+              <div className="flex items-start justify-between gap-2 mb-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {showRecipients && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-xs font-semibold">
+                      {item.isJoint && <Icon name="Heart" className="w-3 h-3 text-indigo-500" />}
+                      {item.recipientIds.map((rid) => getPerson(rid)?.name || 'Unknown').join(' & ')}
+                    </span>
+                  )}
+                  {item.priority && (
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                        PRIORITY_STYLES[item.priority] || PRIORITY_STYLES.Medium
+                      }`}
+                    >
+                      {item.priority}
+                    </span>
+                  )}
+                  {item.occasion && item.occasion !== 'Any' && (
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600">
+                      {item.occasion}
+                    </span>
+                  )}
+                </div>
+
+                {!hideClaimDetails && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border shrink-0 ${statusStyle.badge}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dot}`} />
+                    {item.status}
+                  </span>
+                )}
+              </div>
+
+              <h3 className="text-base font-bold text-slate-900 leading-snug">{item.name}</h3>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-xs text-slate-600">
+                {item.quantity > 1 && (
+                  <span className="font-semibold text-slate-700">Qty: {item.quantity}</span>
+                )}
+                {item.price && (
+                  <span className="inline-flex items-center gap-0.5 font-medium text-emerald-700">
+                    <Icon name="DollarSign" className="w-3 h-3" />
+                    {item.price.replace(/^\$/, '')}
+                  </span>
+                )}
+                {item.link && (
+                  <a
+                    href={item.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-indigo-600 font-semibold hover:underline"
+                  >
+                    <Icon name="ExternalLink" className="w-3.5 h-3.5" />
+                    View Link
+                  </a>
+                )}
+              </div>
+
+              {item.notes && (
+                <p className="mt-2 text-xs text-slate-600 bg-slate-50 rounded-xl px-3 py-2 border border-slate-100">
+                  {item.notes}
+                </p>
+              )}
+
+              {item.groupIds?.length > 0 && (
+                <div className="flex flex-wrap gap-1 mt-2.5">
+                  {item.groupIds.map((gid) => (
+                    <span
+                      key={gid}
+                      className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-slate-100 text-slate-500"
+                    >
+                      {getGroupName(gid)}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                {hideClaimDetails ? (
+                  <div className="flex items-center justify-end w-full">
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => setItemModal({ mode: 'edit', isJoint: item.isJoint, item })}
+                        className="p-2 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition-colors"
+                        aria-label="Edit item"
+                      >
+                        <Icon name="Edit3" className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteItem(item.id)}
+                        className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                        aria-label="Delete item"
+                      >
+                        <Icon name="Trash2" className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between w-full gap-2">
+                    <div className="min-w-0">
+                      {item.status === 'Available' ? (
+                        <span className="text-xs text-slate-500 font-medium">Not claimed yet</span>
+                      ) : (
+                        <div className="flex flex-col">
+                          <span className="text-xs font-bold text-slate-800 truncate flex items-center gap-1">
+                            {crossGroupMasked && <Icon name="ShieldCheck" className="w-3.5 h-3.5 text-amber-600 shrink-0" />}
+                            {buyerLabel}
+                          </span>
+                          <span className="text-[11px] text-slate-500">
+                            {item.eventYear || 'Christmas 2026'}
+                            {item.buyerNotes ? ` • ${item.buyerNotes}` : ''}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <button
+                      onClick={() => setClaimModal(item)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all active:scale-95 shrink-0 ${
+                        item.status === 'Available'
+                          ? 'bg-indigo-600 text-white shadow-sm hover:bg-indigo-700'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'
+                      }`}
+                    >
+                      {item.status === 'Available' ? 'Claim Gift' : 'Update'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      };
+
+      const renderMyList = () => (
+        <div className="space-y-4 pb-6">
+          <div className="space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-slate-700 uppercase tracking-wide">
+                {activeUser.name}'s Items ({myWishItems.length})
+              </h3>
+              <div className="flex items-center gap-1.5">
+                <button
+                  onClick={() => setShowInviteModal(true)}
+                  className="inline-flex items-center gap-1.5 bg-white text-indigo-600 border border-indigo-200 text-xs font-bold px-3 py-2 rounded-xl shadow-sm active:scale-95 transition-transform"
+                >
+                  <Icon name="Share2" className="w-3.5 h-3.5" /> Invite
+                </button>
+                <button
+                  onClick={() => setItemModal({ mode: 'add', defaultRecipientIds: [activeUserId] })}
+                  className="inline-flex items-center gap-1.5 bg-indigo-600 text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-sm active:scale-95 transition-transform"
+                >
+                  <Icon name="Plus" className="w-4 h-4" /> Add Item
+                </button>
+              </div>
+            </div>
+
+            {myWishItems.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+                <Icon name="Gift" className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+                <p className="text-sm font-semibold text-slate-700">Your wish list is empty</p>
+                <p className="text-xs text-slate-500 mt-1">Tap "Add Item" above to add something you'd like.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {myWishItems.map((item) => renderItemCard(item, { forceHideClaim: true }))}
+              </div>
+            )}
+          </div>
+
+          {myJointSections.map((section) => (
+            <div key={section.key} className="space-y-3 pt-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold text-rose-700 uppercase tracking-wide flex items-center gap-1.5">
+                  <Icon name="Heart" className="w-3.5 h-3.5 text-rose-500" />
+                  {section.label} ({section.items.length})
+                </h3>
+                <button
+                  onClick={() => setItemModal({ mode: 'add', defaultRecipientIds: section.recipientIds })}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-xl"
+                >
+                  <Icon name="Plus" className="w-3 h-3" /> Add
+                </button>
+              </div>
+              <div className="space-y-3">
+                {section.items.map((item) => renderItemCard(item, { forceHideClaim: true }))}
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+
+      const renderFamilyTab = () => {
+        if (selectedPersonId) {
+          const person = getPerson(selectedPersonId);
+          if (!person) {
+            setSelectedPersonId(null);
+            return null;
+          }
+          const isMe = person.id === activeUserId;
+          const personItems = items.filter((it) => !it.isJoint && it.recipientIds.includes(person.id));
+
+          const sharedMap = {};
+          items
+            .filter((it) => it.isJoint && it.recipientIds.includes(person.id))
+            .forEach((it) => {
+              const key = [...it.recipientIds].sort().join('|');
+              if (!sharedMap[key]) {
+                const others = it.recipientIds
+                  .filter((rid) => rid !== person.id)
+                  .map((rid) => getPerson(rid)?.name || 'Unknown');
+                sharedMap[key] = {
+                  key,
+                  label: `Shared with ${others.join(' & ')}`,
+                  recipientIds: it.recipientIds,
+                  items: []
+                };
+              }
+              sharedMap[key].items.push(it);
+            });
+          const personJointSections = Object.values(sharedMap);
+
+          return (
+            <div className="space-y-4 pb-6">
+              <button
+                onClick={() => setSelectedPersonId(null)}
+                className="inline-flex items-center gap-1 text-sm font-semibold text-indigo-600 hover:underline py-1"
+              >
+                ← Back to Family
+              </button>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 flex items-center justify-between gap-3 shadow-sm">
+                <div className="flex items-center gap-3 min-w-0">
+                  <Avatar person={person} size="lg" />
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-extrabold text-slate-900 truncate">
+                      {person.name} {isMe && <span className="text-xs font-semibold text-slate-400">(You)</span>}
+                    </h2>
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {person.groupIds.map((gid) => (
+                        <span
+                          key={gid}
+                          className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-slate-100 text-slate-600"
+                        >
+                          {getGroupName(gid)}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setItemModal({ mode: 'add', isJoint: false, defaultRecipientIds: [person.id] })}
+                  className="p-2.5 rounded-xl bg-indigo-50 text-indigo-700 hover:bg-indigo-100 shrink-0"
+                  aria-label="Add item"
+                >
+                  <Icon name="Plus" className="w-5 h-5" />
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wide">
+                    {person.name}'s List ({personItems.length})
+                  </h3>
+                </div>
+
+                {personItems.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+                    <Icon name="Gift" className="w-9 h-9 text-slate-300 mx-auto mb-2" />
+                    <p className="text-sm font-semibold text-slate-700">No items yet</p>
+                    <p className="text-xs text-slate-500 mt-1">Ready to add gift ideas for {person.name}.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {personItems.map((it) => renderItemCard(it, { forceHideClaim: isMe }))}
+                  </div>
+                )}
+              </div>
+
+              {personJointSections.map((section) => (
+                <div key={section.key} className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-bold text-rose-700 uppercase tracking-wide flex items-center gap-1.5">
+                      <Icon name="Heart" className="w-3.5 h-3.5 text-rose-500" />
+                      {section.label} ({section.items.length})
+                    </h3>
+                    <button
+                      onClick={() => setItemModal({ mode: 'add', defaultRecipientIds: section.recipientIds })}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-xl"
+                    >
+                      <Icon name="Plus" className="w-3 h-3" /> Add
+                    </button>
+                  </div>
+                  <div className="space-y-3">
+                    {section.items.map((it) => renderItemCard(it, { forceHideClaim: isMe }))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        }
+
+        return (
+          <div className="space-y-4 pb-6">
+            <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+              <button
+                onClick={() => setSelectedGroupFilter('all')}
+                className={`px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                  selectedGroupFilter === 'all'
+                    ? 'bg-slate-900 text-white shadow-sm'
+                    : 'bg-white text-slate-600 border border-slate-200'
+                }`}
+              >
+                All Groups
+              </button>
+              {groups.map((g) => (
+                <button
+                  key={g.id}
+                  onClick={() => setSelectedGroupFilter(g.id)}
+                  className={`px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all ${
+                    selectedGroupFilter === g.id
+                      ? 'bg-indigo-600 text-white shadow-sm'
+                      : 'bg-white text-slate-600 border border-slate-200'
+                  }`}
+                >
+                  {g.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative">
+              <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                <Icon name="Search" className="w-4 h-4" />
+              </span>
+              <input
+                type="text"
+                placeholder="Search family members..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-2xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+
+            <div className="bg-indigo-50/70 border border-indigo-100 rounded-2xl p-3 flex items-start gap-2.5 text-xs text-indigo-800">
+              <Icon name="ShieldCheck" className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+              <span>
+                <strong>Anti-Double-Buy active:</strong> Items claimed in one group automatically lock as claimed across all other groups.
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {filteredPeople.map((person) => {
+                const isMe = person.id === activeUserId;
+                const pItems = items.filter((it) => it.recipientIds.includes(person.id));
+                const jointCount = pItems.filter((it) => it.isJoint).length;
+                const availCount = pItems.filter((it) => it.status === 'Available').length;
+                const claimedCount = pItems.length - availCount;
+
+                return (
+                  <button
+                    key={person.id}
+                    onClick={() => setSelectedPersonId(person.id)}
+                    className="w-full bg-white rounded-2xl border border-slate-200/80 p-3.5 flex items-center justify-between gap-3 shadow-sm hover:border-indigo-300 active:scale-[0.99] transition-all text-left"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Avatar person={person} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-900 truncate">{person.name}</span>
+                          {isMe && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                              <Icon name="Lock" className="w-2.5 h-2.5" /> You
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs text-slate-500">
+                          <span>{pItems.length} {pItems.length === 1 ? 'item' : 'items'}</span>
+                          {jointCount > 0 && (
+                            <>
+                              <span>•</span>
+                              <span className="text-rose-600 font-semibold">{jointCount} shared</span>
+                            </>
+                          )}
+                          {!isMe && pItems.length > 0 && (
+                            <>
+                              <span>•</span>
+                              <span className="text-emerald-600 font-semibold">{availCount} open</span>
+                              {claimedCount > 0 && (
+                                <>
+                                  <span>•</span>
+                                  <span className="text-amber-600 font-semibold">{claimedCount} claimed</span>
+                                </>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <Icon name="ChevronRight" className="w-5 h-5 text-slate-400 shrink-0" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      };
+
+      const renderMyBuysTab = () => (
+        <div className="space-y-4 pb-6">
+          <div>
+            <h2 className="text-lg font-extrabold text-slate-900">My Buys</h2>
+            <p className="text-xs text-slate-500">
+              Gifts claimed by <strong>{activeUser.name}</strong> across all lists
+            </p>
+          </div>
+
+          {myBuysItems.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
+              <Icon name="ShoppingBag" className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+              <p className="text-sm font-semibold text-slate-700">Nothing claimed yet</p>
+              <p className="text-xs text-slate-500 mt-1">Browse the Family tab to claim a gift.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {myBuysItems.map((item) => {
+                const st = STATUS_STYLES[item.status] || STATUS_STYLES.Claimed;
+                const recNames = item.recipientIds
+                  .map((rid) => getPerson(rid)?.name || 'Unknown')
+                  .join(' & ');
+                return (
+                  <div key={item.id} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <div className="flex items-start justify-between gap-2 mb-1.5">
+                      <span className="text-xs font-bold text-indigo-600">For: {recNames}</span>
+                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold border ${st.badge}`}>
+                        {item.status}
+                      </span>
+                    </div>
+                    <h3 className="font-bold text-slate-900">{item.name}</h3>
+                    {item.eventYear && <p className="text-xs text-slate-500 mt-0.5">{item.eventYear}</p>}
+                    <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                      <button
+                        onClick={() => handleQuickStatusAdvance(item)}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100 active:scale-95 transition-all"
+                      >
+                        <Icon name="Sparkles" className="w-3.5 h-3.5" />
+                        Advance Status
+                      </button>
+                      <button
+                        onClick={() => setClaimModal(item)}
+                        className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200"
+                      >
+                        Edit / Release
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      );
+
+      const renderGroupsTab = () => (
+        <GroupsManager
+          groups={groups}
+          people={people}
+          onAddGroup={handleAddGroup}
+          onAddPerson={handleAddPerson}
+          onTogglePersonGroup={handleTogglePersonGroup}
+          onResetDemo={handleResetDemo}
+        />
+      );
+
+      return (
+        <div className="min-h-screen bg-slate-50 text-slate-900 pb-24">
+          <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80 px-4 py-3">
+            <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-sm shrink-0">
+                  <Icon name="Gift" className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <h1 className="text-base font-extrabold tracking-tight leading-none">gifter</h1>
+                  <p className="text-[11px] text-slate-500 mt-0.5 truncate">Christmas 2026</p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setShowUserSwitcher(true)}
+                className="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-200 transition-colors active:scale-95 shrink-0"
+              >
+                <Avatar person={activeUser} size="sm" />
+                <span className="text-xs font-bold text-slate-800 max-w-[72px] truncate">{activeUser.name}</span>
+                <Icon name="ChevronDown" className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+            </div>
+          </header>
+
+          <main className="max-w-lg mx-auto px-4 pt-4">
+            {activeTab === 'mylist' && renderMyList()}
+            {activeTab === 'family' && renderFamilyTab()}
+            {activeTab === 'mybuys' && renderMyBuysTab()}
+            {activeTab === 'groups' && renderGroupsTab()}
+          </main>
+
+          <nav className="fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 safe-area-bottom">
+            <div className="max-w-lg mx-auto grid grid-cols-4 h-16">
+              {[
+                { id: 'mylist', label: 'My List', icon: 'Lock' },
+                { id: 'family', label: 'Family', icon: 'Users' },
+                { id: 'mybuys', label: 'My Buys', icon: 'ShoppingBag' },
+                { id: 'groups', label: 'Groups', icon: 'FolderPlus' }
+              ].map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      if (tab.id !== 'family') setSelectedPersonId(null);
+                    }}
+                    className={`flex flex-col items-center justify-center gap-1 transition-colors ${
+                      active ? 'text-indigo-600' : 'text-slate-400 hover:text-slate-600'
+                    }`}
+                  >
+                    <Icon name={tab.icon} className="w-5 h-5" />
+                    <span className="text-[10px] font-bold">{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+
+          {toast && (
+            <div className="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-lg whitespace-nowrap">
+              {toast}
+            </div>
+          )}
+
+          {showUserSwitcher && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl max-h-[85vh] overflow-y-auto">
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h2 className="text-lg font-extrabold text-slate-900">Who is viewing?</h2>
+                    <p className="text-xs text-slate-500">Buyers are hidden on the selected person's own list.</p>
+                  </div>
+                  <button onClick={() => setShowUserSwitcher(false)} className="p-2 rounded-full bg-slate-100 text-slate-600">
+                    <Icon name="X" className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2">
+                  {people.map((person) => {
+                    const isSelected = person.id === activeUserId;
+                    return (
+                      <button
+                        key={person.id}
+                        onClick={() => handleSwitchUser(person.id)}
+                        className={`flex items-center justify-between p-3 rounded-2xl border transition-all ${
+                          isSelected ? 'bg-indigo-50 border-indigo-300' : 'bg-white border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3">
+                          <Avatar person={person} />
+                          <div className="text-left">
+                            <div className="font-bold text-sm text-slate-900">{person.name}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {person.groupIds.map((g) => getGroupName(g)).join(' • ')}
+                            </div>
+                          </div>
+                        </div>
+                        {isSelected && <Icon name="Check" className="w-5 h-5 text-indigo-600" />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-4 pt-4 border-t border-slate-100">
+                  <button
+                    onClick={() => {
+                      setShowUserSwitcher(false);
+                      setAuthSent(false);
+                      setAuthEmail('');
+                      setShowAuthScreen(true);
+                    }}
+                    className="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <Icon name="LogOut" className="w-4 h-4" /> Preview Magic Link Sign-In
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {showInviteModal && (
+            <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+              <div className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-lg font-extrabold text-slate-900">Share My Invite Link</h2>
+                    <p className="text-xs text-slate-500">Only people you invite can see your wish list.</p>
+                  </div>
+                  <button onClick={() => setShowInviteModal(false)} className="p-2 rounded-full bg-slate-100 text-slate-600">
+                    <Icon name="X" className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3 flex items-center gap-2">
+                  <Icon name="Link2" className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <input
+                    type="text"
+                    readOnly
+                    value={`https://gifter.app/invite/${activeUser.id}`}
+                    className="bg-transparent text-xs font-medium text-slate-700 flex-1 min-w-0 focus:outline-none"
+                  />
+                  <button
+                    onClick={() => copyToClipboard(`https://gifter.app/invite/${activeUser.id}`)}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0 active:scale-95 transition-transform"
+                  >
+                    <Icon name="Copy" className="w-3.5 h-3.5" /> Copy
+                  </button>
+                </div>
+
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Send this private link to anyone you want in your circle. They'll sign in with a passwordless Magic Link and connect only to you—keeping separate sides of the family completely private.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {showAuthScreen && (
+            <div className="fixed inset-0 z-50 bg-slate-50 flex items-center justify-center p-4">
+              <div className="bg-white w-full max-w-sm rounded-3xl border border-slate-200 p-6 shadow-lg space-y-5">
+                <div className="flex flex-col items-center text-center">
+                  <div className="w-12 h-12 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-sm mb-3">
+                    <Icon name="Gift" className="w-6 h-6" />
+                  </div>
+                  <h2 className="text-xl font-extrabold text-slate-900">Sign In</h2>
+                  <p className="text-xs text-slate-500 mt-1">No password needed. We'll email you a one-tap link.</p>
+                </div>
+
+                {!authSent ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!authEmail.trim()) return;
+                      setAuthSent(true);
+                    }}
+                    className="space-y-3"
+                  >
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Email address</label>
+                      <div className="relative">
+                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+                          <Icon name="Mail" className="w-4 h-4" />
+                        </span>
+                        <input
+                          type="email"
+                          required
+                          value={authEmail}
+                          onChange={(e) => setAuthEmail(e.target.value)}
+                          placeholder="you@example.com"
+                          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm shadow-sm hover:bg-indigo-700 active:scale-[0.99] transition-all"
+                    >
+                      Send Magic Link
+                    </button>
+                  </form>
+                ) : (
+                  <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 text-center space-y-2">
+                    <Icon name="Check" className="w-8 h-8 text-emerald-600 mx-auto" />
+                    <h3 className="text-sm font-bold text-emerald-900">Check your email!</h3>
+                    <p className="text-xs text-emerald-700">
+                      We sent a sign-in link to <strong>{authEmail}</strong>. Tap it on your phone to open your lists.
+                    </p>
+                    <button
+                      onClick={() => {
+                        setShowAuthScreen(false);
+                        showToast('Signed in via Magic Link (Demo)');
+                      }}
+                      className="mt-2 w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold"
+                    >
+                      Simulate Clicking Email Link
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  onClick={() => setShowAuthScreen(false)}
+                  className="w-full text-xs font-semibold text-slate-500 hover:text-slate-700"
+                >
+                  Cancel & return to app
+                </button>
+              </div>
+            </div>
+          )}
+
+          {itemModal && (
+            <ItemModal
+              modal={itemModal}
+              people={people}
+              groups={groups}
+              activeUser={activeUser}
+              onClose={() => setItemModal(null)}
+              onSave={handleSaveItem}
+            />
+          )}
+
+          {claimModal && (
+            <ClaimModal
+              item={claimModal}
+              activeUser={activeUser}
+              onClose={() => setClaimModal(null)}
+              onSave={handleSaveClaim}
+            />
+          )}
+        </div>
+      );
+    }
+
+    function ItemModal({ modal, people, groups, activeUser, onClose, onSave }) {
+      const existing = modal.item;
+      const [name, setName] = useState(existing?.name || '');
+      const [link, setLink] = useState(existing?.link || '');
+      const [quantity, setQuantity] = useState(existing?.quantity || 1);
+      const [price, setPrice] = useState(existing?.price || '');
+      const [priority, setPriority] = useState(existing?.priority || 'Medium');
+      const [occasion, setOccasion] = useState(existing?.occasion || 'Christmas');
+      const [notes, setNotes] = useState(existing?.notes || '');
+      const [recipientIds, setRecipientIds] = useState(
+        existing?.recipientIds || modal.defaultRecipientIds || [activeUser.id]
+      );
+      const [groupIds, setGroupIds] = useState(
+        existing?.groupIds || activeUser.groupIds || [groups[0]?.id].filter(Boolean)
+      );
+      const [error, setError] = useState('');
+
+      const isJoint = recipientIds.length >= 2;
+
+      const toggleRecipient = (pid) => {
+        setRecipientIds((prev) =>
+          prev.includes(pid) ? prev.filter((id) => id !== pid) : [...prev, pid]
+        );
+      };
+
+      const toggleGroup = (gid) => {
+        setGroupIds((prev) =>
+          prev.includes(gid) ? prev.filter((id) => id !== gid) : [...prev, gid]
+        );
+      };
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        if (!name.trim()) {
+          setError('Please enter an item name.');
+          return;
+        }
+        if (recipientIds.length === 0) {
+          setError('Please select at least 1 person.');
+          return;
+        }
+        onSave({
+          id: existing?.id,
+          name: name.trim(),
+          link: link.trim(),
+          quantity: Number(quantity) || 1,
+          price: price.trim(),
+          priority,
+          occasion,
+          notes: notes.trim(),
+          recipientIds,
+          groupIds: groupIds.length ? groupIds : [groups[0]?.id].filter(Boolean),
+          isJoint
+        });
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <form
+            onSubmit={handleSubmit}
+            className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl max-h-[90vh] overflow-y-auto space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold text-slate-900">
+                {existing ? 'Edit Item' : 'Add Wish List Item'}
+              </h2>
+              <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 text-slate-600">
+                <Icon name="X" className="w-4 h-4" />
+              </button>
+            </div>
+
+            {error && (
+              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+                <Icon name="AlertCircle" className="w-4 h-4 shrink-0" />
+                {error}
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Item Name *</label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g., Cast Iron Dutch Oven"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-bold text-slate-700">Which list? *</label>
+                <span className="text-[11px] font-semibold text-indigo-600">
+                  {isJoint ? 'Joint / Shared gift' : recipientIds.length === 1 ? 'Individual list' : 'Pick 1 or more'}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {people.map((p) => {
+                  const selected = recipientIds.includes(p.id);
+                  return (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => toggleRecipient(p.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                        selected ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {p.name}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-slate-500 mt-1">
+                Select 2 or more people to automatically put this in a Joint/Shared section.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Link (optional)</label>
+              <input
+                type="url"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+                placeholder="https://a.co/..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Quantity</label>
+                <input
+                  type="number"
+                  min="1"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Price (optional)</label>
+                <input
+                  type="text"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                  placeholder="$40"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Priority</label>
+                <select
+                  value={priority}
+                  onChange={(e) => setPriority(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option>High</option>
+                  <option>Medium</option>
+                  <option>Low</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Occasion</label>
+                <select
+                  value={occasion}
+                  onChange={(e) => setOccasion(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm bg-white"
+                >
+                  <option>Christmas</option>
+                  <option>Birthday</option>
+                  <option>Any</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">Visible in Groups</label>
+              <div className="flex flex-wrap gap-1.5">
+                {groups.map((g) => {
+                  const selected = groupIds.includes(g.id);
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => toggleGroup(g.id)}
+                      className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                        selected ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      {g.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Notes / Sizes</label>
+              <textarea
+                rows={2}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Color, size, store preference..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm shadow-sm hover:bg-indigo-700 active:scale-[0.99] transition-all"
+            >
+              {existing ? 'Save Changes' : 'Add Item'}
+            </button>
+          </form>
+        </div>
+      );
+    }
+
+    function ClaimModal({ item, activeUser, onClose, onSave }) {
+      const [status, setStatus] = useState(item.status === 'Available' ? 'Claimed' : item.status);
+      const [claimedBy, setClaimedBy] = useState(item.claimedBy || activeUser.name);
+      const [eventYear, setEventYear] = useState(item.eventYear || 'Christmas 2026');
+      const [buyerNotes, setBuyerNotes] = useState(item.buyerNotes || '');
+
+      const handleSubmit = (e) => {
+        e.preventDefault();
+        onSave(item.id, {
+          status,
+          claimedBy: claimedBy.trim() || activeUser.name,
+          claimedByPersonId: activeUser.id,
+          claimedGroupId: activeUser.groupIds[0] || null,
+          eventYear: eventYear.trim(),
+          buyerNotes: buyerNotes.trim()
+        });
+      };
+
+      return (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <form
+            onSubmit={handleSubmit}
+            className="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-900">Track Gift</h2>
+                <p className="text-xs text-slate-500 truncate max-w-[260px]">{item.name}</p>
+              </div>
+              <button type="button" onClick={onClose} className="p-2 rounded-full bg-slate-100 text-slate-600">
+                <Icon name="X" className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">Status</label>
+              <div className="flex flex-wrap gap-1.5">
+                {STATUS_OPTIONS.map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setStatus(st)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
+                      status === st ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {status !== 'Available' && (
+              <>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Who Claimed It</label>
+                  <input
+                    type="text"
+                    value={claimedBy}
+                    onChange={(e) => setClaimedBy(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Event / Year</label>
+                  <input
+                    type="text"
+                    value={eventYear}
+                    onChange={(e) => setEventYear(e.target.value)}
+                    placeholder="Christmas 2026"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Private Buyer Notes</label>
+                  <input
+                    type="text"
+                    value={buyerNotes}
+                    onChange={(e) => setBuyerNotes(e.target.value)}
+                    placeholder="Hidden from recipient..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+              </>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-3 rounded-2xl bg-indigo-600 text-white font-bold text-sm shadow-sm hover:bg-indigo-700 active:scale-[0.99] transition-all"
+            >
+              {status === 'Available' ? 'Release Claim' : `Save as ${status}`}
+            </button>
+          </form>
+        </div>
+      );
+    }
+
+    function GroupsManager({ groups, people, onAddGroup, onAddPerson, onTogglePersonGroup, onResetDemo }) {
+      const [newGroupName, setNewGroupName] = useState('');
+      const [newPersonName, setNewPersonName] = useState('');
+      const [newPersonGroups, setNewPersonGroups] = useState([groups[0]?.id].filter(Boolean));
+
+      const submitGroup = (e) => {
+        e.preventDefault();
+        if (!newGroupName.trim()) return;
+        onAddGroup(newGroupName);
+        setNewGroupName('');
+      };
+
+      const submitPerson = (e) => {
+        e.preventDefault();
+        if (!newPersonName.trim()) return;
+        onAddPerson(newPersonName, newPersonGroups);
+        setNewPersonName('');
+      };
+
+      return (
+        <div className="space-y-6 pb-8">
+          <div>
+            <h2 className="text-lg font-extrabold text-slate-900">Groups & Members</h2>
+            <p className="text-xs text-slate-500">One person can belong to multiple groups with cross-group anti-double-buy.</p>
+          </div>
+
+          <form onSubmit={submitGroup} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-sm">
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
+              <Icon name="FolderPlus" className="w-4 h-4 text-indigo-600" /> Create Group
+            </h3>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                placeholder="e.g., Coworkers, In-Laws..."
+                className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0">
+                Add
+              </button>
+            </div>
+          </form>
+
+          <form onSubmit={submitPerson} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-sm">
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
+              <Icon name="UserPlus" className="w-4 h-4 text-indigo-600" /> Add Person
+            </h3>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newPersonName}
+                onChange={(e) => setNewPersonName(e.target.value)}
+                placeholder="Person's name"
+                className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
+              <button type="submit" className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold shrink-0">
+                Add
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {groups.map((g) => {
+                const active = newPersonGroups.includes(g.id);
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() =>
+                      setNewPersonGroups((prev) =>
+                        prev.includes(g.id) ? prev.filter((id) => id !== g.id) : [...prev, g.id]
+                      )
+                    }
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                      active ? 'bg-indigo-100 text-indigo-800 border-indigo-300' : 'bg-slate-50 text-slate-500 border-slate-200'
+                    }`}
+                  >
+                    {g.name}
+                  </button>
+                );
+              })}
+            </div>
+          </form>
+
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wide">Toggle Group Memberships</h3>
+            {people.map((person) => (
+              <div key={person.id} className="bg-white rounded-2xl border border-slate-200 p-3.5 shadow-sm flex flex-col gap-2.5">
+                <div className="flex items-center gap-2.5">
+                  <Avatar person={person} size="sm" />
+                  <span className="font-bold text-sm text-slate-900">{person.name}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {groups.map((g) => {
+                    const inGroup = person.groupIds.includes(g.id);
+                    return (
+                      <button
+                        key={g.id}
+                        onClick={() => onTogglePersonGroup(person.id, g.id)}
+                        className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${
+                          inGroup ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-500 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {inGroup ? '✓ ' : '+ '}
+                        {g.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <button
+            onClick={onResetDemo}
+            className="w-full py-3 rounded-2xl border border-slate-300 text-slate-600 text-xs font-bold flex items-center justify-center gap-1.5 hover:bg-slate-100"
+          >
+            <Icon name="RotateCcw" className="w-3.5 h-3.5" /> Reset Sample Data
+          </button>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
+```
